@@ -983,6 +983,7 @@ while iteration < max_iterations:
     metric_val_ce.append(val_ce)
     metric_rollout_samples.append(rollout_text[:METRIC_ROLLOUT_LEN])
     progress_path = Path(args.model).parent / f"{Path(args.model).stem}.progress"
+    progress_path.parent.mkdir(parents=True, exist_ok=True)
     progress_path.write_text(
         f"{iteration}\t{word_err:.6f}\t{smooth_loss:.6f}\n",
         encoding="utf-8",

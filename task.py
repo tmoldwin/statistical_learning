@@ -93,6 +93,13 @@ REGIMES: dict[str, list[str]] = {
         "sin", "six", "sir",
         "cat", "hat", "mat",
     ],
+    # 12 constructed 3-letter words: 3 start (b,p,r) x 2 middle (a,o) x 2 finish (d,t).
+    # Disjoint per-position alphabets; minimal DFA has 3 states while word identity has 12.
+    "twelve_word_3x2x2": [
+        "bad", "bat", "bod", "bot",
+        "pad", "pat", "pod", "pot",
+        "rad", "rat", "rod", "rot",
+    ],
     # 12+ real words: 3-letter base set plus overlapping 4–5 letter words.
     "twelve_word_overlap": [
         "ban",

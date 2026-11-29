@@ -17,12 +17,9 @@ if TYPE_CHECKING:
     from vocab_diagrams import MinimizedVocabAutomaton
     from visualize import CondensedView
 
-ANALYSIS_FEATURES = ("dfa", "char", "position", "position_from_end")
-# Word identity is opt-in for dedicated readout figures (not default ANALYSIS).
-WORD_ANALYSIS_FEATURES = (
-    "dfa", "char", "position", "position_from_end", "word",
-)
-SELECTIVITY_FEATURES = ("dfa", "prefix", "char", "position", "position_from_end")
+ANALYSIS_FEATURES = ("dfa", "char", "position", "position_from_end", "word")
+WORD_ANALYSIS_FEATURES = ANALYSIS_FEATURES
+SELECTIVITY_FEATURES = ("dfa", "prefix", "char", "position", "position_from_end", "word")
 ALL_CATEGORICAL_FEATURES = SELECTIVITY_FEATURES
 LEXICAL_FEATURES = SELECTIVITY_FEATURES
 
@@ -71,7 +68,7 @@ FEATURE_CMAPS = {
     "char": "Dark2",
     "position": "YlGnBu",
     "position_from_end": "OrRd",
-    "word": "tab10",
+    "word": "tab20",
     "prefix": "Set3",
     "string": "Accent",
     "word_start": "Set2",
@@ -906,7 +903,7 @@ def plot_feature_mixture_scatter(
     pairs = [
         ("dfa", "position", "DFA vs position from beginning"),
         ("char", "position_from_end", "current char vs position from end"),
-        ("position", "dfa", "position from beginning vs DFA"),
+        ("dfa", "word", "DFA vs word identity"),
     ]
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.2), constrained_layout=True)
     for ax, (x_key, y_key, subtitle) in zip(axes, pairs):
@@ -1192,23 +1189,26 @@ def _plot_unit_category_bars(
     if show_xticks:
         rot = 0 if compact else (45 if len(bar_cats) > 4 else 30)
         fs = 11.5 if compact else 8
+        rotate_compact = False
         if compact and feature == "dfa":
             labels = [f"s{int(c)}" for c in bar_cats]
         elif compact and feature == "word" and len(bar_cats) > 5:
-            fs = 10.0
+            fs = 8.5
+            rot = 40
+            rotate_compact = True
             labels = [legend_labels.get(c, str(c)) for c in bar_cats]
         else:
             labels = [legend_labels.get(c, str(c)) for c in bar_cats]
-        if len(labels) > 10:
+        if len(labels) > 12:
             labels = [lab if i % 2 == 0 else "" for i, lab in enumerate(labels)]
         ax.set_xticklabels(
             labels,
             rotation=rot,
-            ha="center" if compact else "right",
-            va="top" if compact else "baseline",
+            ha="right" if (rotate_compact or not compact) else "center",
+            va="top" if (compact and not rotate_compact) else "baseline",
             fontsize=fs,
         )
-        if compact:
+        if compact and not rotate_compact:
             for tick in ax.get_xticklabels():
                 tick.set_rotation(0)
                 tick.set_ha("center")
@@ -1495,14 +1495,11 @@ def plot_example_units_combined(
             else:
                 axes[row, trace_col].set_ylabel("")
 
-        if row == 0:
-            if n_examples == 1:
-                headers = ("example", "")
-            else:
-                headers = tuple(
-                    h for i in range(n_examples)
-                    for h in (f"ex {i + 1}", f"ex {i + 1} mean")
-                )
+        if row == 0 and n_examples > 1:
+            headers = tuple(
+                h for i in range(n_examples)
+                for h in (f"ex {i + 1}", f"ex {i + 1} mean")
+            )
             for col, hdr in enumerate(headers):
                 if not hdr:
                     continue
@@ -1740,10 +1737,10 @@ def _plot_dimred_by_feature(
     prefix_labels = labels.string
 
     n_feat = len(features)
-    ncols = 4
+    ncols = 3 if n_feat <= 6 else 4
     nrows = (n_feat + ncols - 1) // ncols
     fig, axes = plt.subplots(
-        nrows, ncols, figsize=(3.4 * ncols, 3.0 * nrows), constrained_layout=True,
+        nrows, ncols, figsize=(4.2 * ncols, 4.3 * nrows), constrained_layout=True,
     )
     axes_flat = np.atleast_1d(axes).ravel()
 
@@ -1765,20 +1762,27 @@ def _plot_dimred_by_feature(
         pad_y = max((vis_xy[:, 1].max() - vis_xy[:, 1].min()) * 0.08, 0.05)
         ax.set_xlim(vis_xy[:, 0].min() - pad_x, vis_xy[:, 0].max() + pad_x)
         ax.set_ylim(vis_xy[:, 1].min() - pad_y, vis_xy[:, 1].max() + pad_y)
-        ax.set_title(FEATURE_DISPLAY.get(feat, feat), fontsize=9)
-        ax.set_xlabel(x_label, fontsize=7)
-        ax.set_ylabel(y_label, fontsize=7)
+        ax.set_title(FEATURE_DISPLAY.get(feat, feat), fontsize=10)
+        ax.set_xlabel(x_label, fontsize=8)
+        ax.set_ylabel(y_label, fontsize=8)
         cats = list(cat_to_color.keys())
-        if len(cats) <= 12:
+        if len(cats) <= 16:
             handles = [
                 Patch(facecolor=cat_to_color[c], label=legend_labels[c])
                 for c in cats
             ]
+            max_len = max((len(str(legend_labels[c])) for c in cats), default=1)
+            leg_ncol = min(len(handles), 4 if max_len <= 4 else 3)
             ax.legend(
                 handles=handles,
-                fontsize=5 if feat == "dfa" else 6,
-                loc="upper right",
-                framealpha=0.85,
+                fontsize=6.5,
+                loc="upper center",
+                bbox_to_anchor=(0.5, -0.18),
+                ncol=leg_ncol,
+                frameon=False,
+                handlelength=1.0,
+                handletextpad=0.35,
+                columnspacing=0.8,
             )
 
     for j in range(n_feat, len(axes_flat)):

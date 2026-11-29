@@ -2265,12 +2265,15 @@ def pairwise_hidden_state_distance_groups(
     state_ids: list[int],
     position_ids: list[int | None],
     position_from_end_ids: list[int | None],
+    word_ids: list[str | None] | None = None,
 ) -> dict[str, np.ndarray]:
-    """L2 distances (i < j) for within/between char, position, position-from-end, DFA, all pairs."""
+    """L2 distances (i < j) for within/between char, position, position-from-end, word, DFA, all pairs."""
     n = hidden_states.shape[0]
     groups: dict[str, list[float]] = {
         "Within DFA state": [],
         "Between DFA states": [],
+        "Within word": [],
+        "Between words": [],
         "Within word position": [],
         "Between word positions": [],
         "Within position from end": [],
@@ -2287,6 +2290,13 @@ def pairwise_hidden_state_distance_groups(
                 groups["Within DFA state"].append(dist)
             else:
                 groups["Between DFA states"].append(dist)
+            if word_ids is not None:
+                wi, wj = word_ids[i], word_ids[j]
+                if wi is not None and wj is not None:
+                    if wi == wj:
+                        groups["Within word"].append(dist)
+                    else:
+                        groups["Between words"].append(dist)
             if chars[i] == chars[j]:
                 groups["Within char"].append(dist)
             else:
@@ -2309,6 +2319,8 @@ def pairwise_hidden_state_distance_groups(
 PAIR_DISTANCE_CATEGORY_ORDER = (
     "Within DFA state",
     "Between DFA states",
+    "Within word",
+    "Between words",
     "Within word position",
     "Between word positions",
     "Within position from end",
@@ -2321,6 +2333,8 @@ PAIR_DISTANCE_CATEGORY_ORDER = (
 PAIR_DISTANCE_PALETTE = {
     "Within DFA state": "#4c72b0",
     "Between DFA states": "#dd8452",
+    "Within word": "#D55E00",
+    "Between words": "#f4a582",
     "Within word position": "#8172b3",
     "Between word positions": "#c5b0d5",
     "Within position from end": "#9372b3",
@@ -3050,11 +3064,13 @@ def _plot_feature_separation_summary_figure(
     )
 
     seed_bit = f", mean ± std across {n_seeds} seeds" if n_seeds > 1 else ""
-    title = f"Feature separation ({repr_label}, n={n_points} points{seed_bit})"
-    if condensed is None and n_seeds > 1:
+    title = f"Feature separation ({repr_label}, n={n_points}{seed_bit})"
+    if condensed is not None:
+        title = f"{title}\n(condensed: {len(condensed.labels)} prefixes, avg over {sum(condensed.counts)} timesteps)"
+    elif n_seeds > 1:
         title = f"{title} (prefix-condensed)"
-    fig.suptitle(_condensed_plot_title(title, condensed), fontsize=11, y=0.98)
-    fig.subplots_adjust(left=0.11, right=0.98, top=0.86, bottom=0.16)
+    fig.suptitle(title, fontsize=10.5, y=0.98)
+    fig.subplots_adjust(left=0.11, right=0.98, top=0.82, bottom=0.16)
     save_figure(fig, save_path, dpi=150)
     print(f"wrote {save_path}")
 
@@ -3169,6 +3185,10 @@ def plot_dfa_state_distance_comparison(
             position_from_end_at_index(text, idx, spaced=spaced, vocab=vocab)
             for idx in condensed.timestep_indices
         ]
+        word_ids = [
+            word_identity_at_index(text, idx, spaced=spaced, vocab=vocab)
+            for idx in condensed.timestep_indices
+        ]
     else:
         compare_chars = list(text)
         state_ids = [
@@ -3184,13 +3204,17 @@ def plot_dfa_state_distance_comparison(
             position_from_end_at_index(text, t, spaced=spaced, vocab=vocab)
             for t in range(len(text))
         ]
+        word_ids = [
+            word_identity_at_index(text, t, spaced=spaced, vocab=vocab)
+            for t in range(len(text))
+        ]
     n = hidden_states.shape[0]
     if n < 2:
         return
 
     by_label = pairwise_hidden_state_distance_groups(
         compare_chars, hidden_states, state_ids, position_ids,
-        position_from_end_ids,
+        position_from_end_ids, word_ids=word_ids,
     )
     if len(by_label["Within DFA state"]) == 0 or len(by_label["Between DFA states"]) == 0:
         print("DFA distance comparison: need both within- and between-state pairs")
@@ -3207,7 +3231,7 @@ def plot_dfa_state_distance_comparison(
         for label, vals in specs
     }
 
-    fig, ax = plt.subplots(figsize=(9.0, 3.0), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(max(10.0, 1.0 * len(order)), 3.8), constrained_layout=True)
     x = np.arange(len(order))
     rng = np.random.default_rng(0)
     max_points = 200
@@ -3248,9 +3272,9 @@ def plot_dfa_state_distance_comparison(
         )
 
     ax.set_xticks(x)
-    ax.set_xticklabels(order)
+    ax.set_xticklabels(order, rotation=20 if len(order) > 7 else 0, ha="right" if len(order) > 7 else "center")
     ax.set_xlabel("")
-    ax.set_ylabel(f"Euclidean distance ||v_i − v_j|| ({repr_label})")
+    ax.set_ylabel("Pairwise L2 distance")
     n_pairs = n * (n - 1) // 2
     title = f"Pairwise {repr_label} distance ({n_pairs} pairs, n={n} timesteps)"
     ax.set_title(_condensed_plot_title(title, condensed))
@@ -4735,6 +4759,8 @@ def _add_feature_panel_legend(
     title: str | None = None,
     max_items: int = 24,
     outside: bool = False,
+    below: bool = False,
+    below_y: float = -0.18,
 ) -> None:
     from matplotlib.patches import Patch
 
@@ -4755,6 +4781,27 @@ def _add_feature_panel_legend(
         handles.append(
             Patch(facecolor="none", edgecolor="none", label="…"),
         )
+    if below:
+        max_len = max((len(h.get_label()) for h in handles), default=1)
+        if max_len <= 2:
+            ncol = min(len(handles), 4)
+        elif max_len <= 6:
+            ncol = min(len(handles), 3)
+        else:
+            ncol = min(len(handles), 2)
+        ax.legend(
+            handles=handles,
+            fontsize=7,
+            frameon=False,
+            ncol=ncol,
+            handlelength=1.0,
+            handletextpad=0.35,
+            columnspacing=0.8,
+            loc="upper center",
+            bbox_to_anchor=(0.5, below_y),
+            borderaxespad=0.0,
+        )
+        return
     ncol = 1
     if len(cats) > 10:
         ncol = 2
@@ -4786,6 +4833,8 @@ def _add_dfa_state_color_legend(
     *,
     outside: bool = False,
     compact: bool = False,
+    below: bool = False,
+    below_y: float = -0.18,
 ) -> None:
     handles = [
         Patch(
@@ -4800,6 +4849,20 @@ def _add_dfa_state_color_legend(
         )
         for state in sorted(state_colors)
     ]
+    if below:
+        ax.legend(
+            handles=handles,
+            fontsize=7,
+            frameon=False,
+            ncol=1 if len(handles) <= 4 else 2,
+            handlelength=1.0,
+            handletextpad=0.35,
+            columnspacing=0.8,
+            loc="upper center",
+            bbox_to_anchor=(0.5, below_y),
+            borderaxespad=0.0,
+        )
+        return
     legend_kw: dict = {
         "handles": handles,
         "title": "DFA state",
@@ -5151,6 +5214,8 @@ def _add_panel_color_legend(
     *,
     feature_title: str,
     outside: bool = False,
+    below: bool = False,
+    below_y: float = -0.18,
 ) -> None:
     if feat == "dfa" and automaton is not None:
         _add_dfa_state_color_legend(
@@ -5158,12 +5223,16 @@ def _add_panel_color_legend(
             {int(c): cat_to_color[c] for c in cat_to_color},
             outside=outside,
             compact=True,
+            below=below,
+            below_y=below_y,
         )
     else:
         _add_feature_panel_legend(
             ax, cat_to_color, legend_labels,
-            title=feature_title,
+            title=None if below else feature_title,
             outside=outside,
+            below=below,
+            below_y=below_y,
         )
 
 
@@ -5232,6 +5301,8 @@ def _plot_2d_feature_colored_pca_panel(
     ylim: tuple[float, float],
     annot_style: str = "leaders",
     show_legend: bool = True,
+    legend_below: bool = False,
+    legend_outside: bool = False,
     minimal_axes: bool = False,
     path_indices: list[list[int]] | None = None,
     faint_paths: bool = False,
@@ -5307,7 +5378,9 @@ def _plot_2d_feature_colored_pca_panel(
         _add_panel_color_legend(
             ax, feat, cat_to_color, legend_labels, automaton,
             feature_title=title,
-            outside=False,
+            outside=legend_outside,
+            below=legend_below,
+            below_y=-0.22 if minimal_axes else -0.26,
         )
 
 
@@ -5362,7 +5435,9 @@ def _plot_3d_feature_colored_pca_panel(
     _add_panel_color_legend(
         ax, feat, cat_to_color, legend_labels, automaton,
         feature_title=title,
-        outside=True,
+        outside=False,
+        below=True,
+        below_y=-0.06,
     )
 
 
@@ -5397,11 +5472,11 @@ def _feature_pca_figure_gridspec(
     gs = fig.add_gridspec(
         nrows, ncols,
         top=0.90,
-        bottom=0.06,
-        left=0.05,
-        right=0.80 if projection == "3d" else 0.96,
-        wspace=0.18,
-        hspace=0.30,
+        bottom=0.14 if projection == "3d" else 0.06,
+        left=0.04,
+        right=0.98 if projection == "3d" else 0.96,
+        wspace=0.16,
+        hspace=0.42 if projection == "3d" else 0.30,
     )
     axes = []
     for i in range(nrows * ncols):
@@ -5489,16 +5564,16 @@ def plot_dimred_context_panels(
 
     features = list(ctx["features"])
     n_feat = len(features)
-    fig = plt.figure(figsize=(9.5, 6.0))
+    fig = plt.figure(figsize=(max(11.0, 2.5 * n_feat), 7.2))
     gs = fig.add_gridspec(
         2, n_feat,
         height_ratios=[1.35, 1.0],
-        top=0.88,
-        bottom=0.08,
+        top=0.89,
+        bottom=0.20,
         left=0.06,
-        right=0.98,
-        wspace=0.28,
-        hspace=0.32,
+        right=0.90,
+        wspace=0.22,
+        hspace=0.34,
     )
     ax_main = fig.add_subplot(gs[0, :])
     # Prefer DFA coloring on the overview when available.
@@ -5512,6 +5587,7 @@ def plot_dimred_context_panels(
         ylim=ylim,
         annot_style=annot_style if annot_style != "none" else "leaders",
         show_legend=True,
+        legend_outside=True,
     )
 
     for col, feat in enumerate(features):
@@ -5524,7 +5600,8 @@ def plot_dimred_context_panels(
             xlim=xlim,
             ylim=ylim,
             annot_style="none",
-            show_legend=True,
+            show_legend=(feat != main_feat),
+            legend_below=True,
             minimal_axes=(col > 0),
         )
 
@@ -5644,9 +5721,13 @@ def plot_dimred_context_panels_3d(
     )
     xlabel, ylabel, zlabel = embed_axis_labels_3d(evr, embed_method)
 
-    fig = plt.figure(figsize=(10.5, 9.0))
-    axes = _feature_pca_figure_gridspec(fig, 2, 2, projection="3d")
-    for ax, feat in zip(axes, ctx["features"]):
+    features = list(ctx["features"])
+    n_feat = len(features)
+    ncols = 3 if n_feat > 4 else 2
+    nrows = math.ceil(n_feat / ncols)
+    fig = plt.figure(figsize=(5.0 * ncols, 5.2 * nrows))
+    axes = _feature_pca_figure_gridspec(fig, nrows, ncols, projection="3d")
+    for ax, feat in zip(axes, features):
         _plot_3d_feature_colored_pca_panel(
             ax, pca_xyz, ctx["prefix_labels"], feat, ctx["timestep_labels"], automaton,
             title=ctx["feature_display"].get(feat, feat),
@@ -5655,6 +5736,8 @@ def plot_dimred_context_panels_3d(
             zlabel=zlabel,
             annot_style=annot_style,
         )
+    for ax in axes[n_feat:]:
+        ax.set_visible(False)
 
     fig.suptitle(
         _feature_pca_suptitle(
@@ -8480,24 +8563,29 @@ def plot_pca_dfa_analysis(
 
     state_colors = _dfa_automaton_state_colors(automaton)
     fig, axes = plt.subplots(
-        2, 2, figsize=(9.2, 7.8), constrained_layout=True,
-        gridspec_kw={"width_ratios": [1.45, 1.0], "height_ratios": [1.3, 1.0]},
+        2, 3, figsize=(13.2, 8.6),
+        gridspec_kw={"width_ratios": [1.15, 1.0, 1.0], "height_ratios": [1.0, 1.0]},
     )
-    ax_dfa, ax_dfa_pca = axes[0, 0], axes[0, 1]
-    ax_pos, ax_char = axes[1, 0], axes[1, 1]
+    fig.subplots_adjust(
+        left=0.05, right=0.98, top=0.90, bottom=0.14, wspace=0.24, hspace=0.46,
+    )
+    ax_dfa, ax_dfa_pca, ax_char = axes[0, 0], axes[0, 1], axes[0, 2]
+    ax_pos, ax_pos_end, ax_word = axes[1, 0], axes[1, 1], axes[1, 2]
 
     draw_minimized_dfa_on_axes(
         ax_dfa, automaton, words, state_colors=state_colors, compact=True,
         node_scale=2.0,
     )
-    ax_dfa.set_title("Minimal DFA", fontsize=10, pad=4)
+    ax_dfa.set_title("Minimal DFA", fontsize=10, pad=6)
 
     panel_specs = [
-        (ax_dfa_pca, "dfa", "PCA · DFA state"),
-        (ax_pos, "position", FEATURE_DISPLAY.get("position", "position from beginning")),
-        (ax_char, "char", FEATURE_DISPLAY.get("char", "current char")),
+        (ax_dfa_pca, "dfa", f"{embed_dim_label(embed_method)} · DFA state", False),
+        (ax_char, "char", FEATURE_DISPLAY.get("char", "current char"), True),
+        (ax_pos, "position", FEATURE_DISPLAY.get("position", "position from beginning"), True),
+        (ax_pos_end, "position_from_end", FEATURE_DISPLAY.get("position_from_end", "position from end"), True),
+        (ax_word, "word", FEATURE_DISPLAY.get("word", "word identity"), True),
     ]
-    for ax, feat, title in panel_specs:
+    for ax, feat, title, show_leg in panel_specs:
         _plot_2d_feature_colored_pca_panel(
             ax, projected, ctx["prefix_labels"], feat, ctx["timestep_labels"], automaton,
             title=title,
@@ -8506,7 +8594,8 @@ def plot_pca_dfa_analysis(
             xlim=xlim,
             ylim=ylim,
             annot_style="none",
-            show_legend=False,
+            show_legend=show_leg,
+            legend_below=show_leg,
         )
 
     rep = representation_label(model, repr_name=repr_name) if model is not None else (
@@ -8517,10 +8606,10 @@ def plot_pca_dfa_analysis(
             repr_name=rep, words=words, chars=chars, condensed=condensed,
             dim_label=embed_dim_label(embed_method),
         ),
-        fontsize=10,
-        y=1.01,
+        fontsize=10.5,
+        y=0.97,
     )
-    fig.savefig(save_path, dpi=150, bbox_inches="tight")
+    fig.savefig(save_path, dpi=150, bbox_inches="tight", pad_inches=0.1)
     plt.close(fig)
     print(f"wrote {save_path}")
 

@@ -365,19 +365,23 @@ def plot_task_decode_curves(
 ) -> Path:
     """Chance-corrected PCA vs random neuron subsets (mean ± std) per feature."""
     save_path = Path(save_path)
-    fig, axes = plt.subplots(1, 2, figsize=(8.2, 3.5), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(8.6, 4.3), sharey=True)
     finalize_grid_figure(
         fig,
         suptitle="Linear readout: chance-corrected decoding accuracy",
-        top=0.86,
-        wspace=0.22,
+        top=0.77,
+        bottom=0.16,
+        wspace=0.18,
     )
 
     _plot_decode_pca_on_ax(axes[0], panel, max_k=max_k, features=features, show_legend=True)
+    handles, labels = axes[0].get_legend_handles_labels()
+    if axes[0].get_legend() is not None:
+        axes[0].get_legend().remove()
     axes[0].set_xlabel("# PCs  |  star = full hidden", fontsize=9)
     axes[0].set_title("top-k PCA", fontsize=10)
 
-    _plot_decode_neurons_on_ax(axes[1], panel, max_k=max_k, features=features, show_legend=True)
+    _plot_decode_neurons_on_ax(axes[1], panel, max_k=max_k, features=features, show_legend=False)
     axes[1].set_xlabel(
         f"# neurons  |  star = full hidden  |  {n_neuron_trials} random draws",
         fontsize=9,
@@ -387,6 +391,19 @@ def plot_task_decode_curves(
     axes[0].set_ylabel("(accuracy − chance) / (1 − chance)", fontsize=9)
     for ax in axes:
         _apply_k_ticks(ax, max_k, fontsize=8, show_labels=True)
+
+    if handles:
+        fig.legend(
+            handles,
+            labels,
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.915),
+            ncol=min(len(handles), 3),
+            fontsize=8,
+            frameon=False,
+            columnspacing=1.2,
+            handlelength=1.6,
+        )
 
     save_figure(fig, save_path)
     print(f"wrote {save_path}")

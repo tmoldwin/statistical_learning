@@ -65,8 +65,8 @@ Framing statistical learning around minimal predictive-equivalence states organi
 | **Temporal reference frame** | Local / adjacent | Start-anchored (position from word onset) | Prospective / end-anchored (strong alignment with DFA state and position-from-end; weaker position-from-beginning) |
 | **Word-identity representation** | Absent | Prominent, low-dimensional, co-emerging with segmentation | Near chance in dominant PCs; residual trace in high-D subspaces (above DFA oracle), lagging early acquisition |
 | **Single-unit vs. population code** | Unspecified | Dedicated word/chunk detectors or winner-take-all pools | Distributed combinatorial DFA population code with mixed single-unit selectivity (inverted population vs. single-unit ranking) |
-| **Proposed complexity axis** | Alphabet / pairwise transition count | Lexicon size ($N$) and/or word length ($L$) | Minimal DFA state count ($|\mathcal{Q}_{\min}|$), summarizing $N$, $L$, and lexical overlap |
-| **Implementational / circuit hypothesis** | Unspecified | Dedicated lexical memory buffers | Higher $|\mathcal{Q}_{\min}|$ associated with distributed input drive, asymmetric dyads, and feedforward triad motifs over cycles |
+| **Proposed complexity axis** | Alphabet / pairwise transition count | Lexicon size ($N$) and/or word length ($L$) | Minimal DFA state count ($\lvert\mathcal{Q}_{\min}\rvert$), summarizing $N$, $L$, and lexical overlap |
+| **Implementational / circuit hypothesis** | Unspecified | Dedicated lexical memory buffers | Higher $\lvert\mathcal{Q}_{\min}\rvert$ associated with distributed input drive, asymmetric dyads, and feedforward triad motifs over cycles |
 
 ---
 
@@ -86,14 +86,18 @@ At every timestep $t$ in an evaluation stream, we assigned five ground-truth cat
 ### 2.2 Experimental lexicons
 
 We analyzed two primary lexicon regimes alongside a small set of vocabularies for trajectory visualization:
-- **Diagnostic eight-word lexicon** (`eight_word_ate_at_demo_ns`): $\mathcal{V} = \{\text{ate, cat, gate, hat, late, mat, plate, slate}\}$ (lengths 3–5; $|\Sigma| = 9$ characters; $|\mathcal{Q}_{\min}| = 8$ minimal DFA states; 27–30 condensed in-word prefixes; 30,000-character corpus, 90% train / 10% validation). Combining a length-varying `-ate` suffix chain (`ate`, `gate`, `late`, `plate`, `slate`) with an overlapping `-at` family (`cat`, `hat`, `mat`) breaks confounds among the five features: distinct prefixes at different onset positions share identical DFA states (e.g., `a` at position 1, `ga`/`la` at position 2, and `pla`/`sla` at position 3 all predict `t`$\to$`e`$\to$boundary), while the two suffix families separate countdown position-from-end (`ca`/`ha`/`ma` vs. `at`/`gat`/`lat`/`plat`/`slat`) from exact continuation identity.
+- **Diagnostic eight-word lexicon** (`eight_word_ate_at_demo_ns`): $\mathcal{V} = \{\text{ate, cat, gate, hat, late, mat, plate, slate}\}$ (lengths 3–5; $|\Sigma| = 9$ characters; $|\mathcal{Q}_{\min}| = 8$ minimal DFA states; 27–30 condensed in-word prefixes; 30,000-character corpus, 90% train / 10% validation). Combining a length-varying `-ate` suffix chain (`ate`, `gate`, `late`, `plate`, `slate`) with an overlapping `-at` family (`cat`, `hat`, `mat`) breaks confounds among the five features: distinct prefixes at different onset positions share identical DFA states (e.g., `a` at position 1, `ga`/`la` at position 2, and `pla`/`sla` at position 3 all predict `t` → `e` → boundary), while the two suffix families separate countdown position-from-end (`ca`/`ha`/`ma` vs. `at`/`gat`/`lat`/`plat`/`slat`) from exact continuation identity.
 - **Small mixed trajectory lexicons** (**Figure 11**): 2-word (`pet`, `mine`; DFA = 7), 3-word (`bat`, `pan`, `jar`; DFA = 8), and 4-word (`bet`, `sake`, `gleam`, `cement`; DFA = 15) mixed lexicons trained across two random initializations.
 - **50 mixed-length English vocabularies** (`mixed_vocab_dfa_ns`): To examine scaling across heterogeneous lexicons without holding word count or word length fixed, we constructed a balanced bank of 80 English words (20 words each of lengths 3, 4, 5, and 6). For each word count $n \in \{1, \dots, 25\}$, two vocabularies were sampled without replacement using a fixed random seed, producing 50 lexicons spanning $|\mathcal{Q}_{\min}| \in [4, 49]$ (corpus length $\ge 30{,}000$ characters, scaled with lexicon size). Because vocabularies were drawn randomly from the pooled bank, word count and alphabet size co-vary with minimal DFA size in this sweep; we account for this covariance when interpreting scaling trends below.
 
 ### 2.3 Recurrent neural network architecture and training
 
 To study online prediction in a minimal recurrent architecture without built-in chunking buffers or explicit attention lookup, we trained single-layer vanilla Elman RNNs (**Figure 2**):
-$$\mathbf{h}_t = \tanh(W_{xh}\mathbf{x}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h), \qquad \hat{\mathbf{p}}_{t+1} = \mathrm{softmax}(W_{\text{out}}\mathbf{h}_t + \mathbf{b}_y)$$
+
+$$
+\mathbf{h}_t = \tanh(W_{xh}\mathbf{x}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h), \qquad \hat{\mathbf{p}}_{t+1} = \mathrm{softmax}(W_{\text{out}}\mathbf{h}_t + \mathbf{b}_y)
+$$
+
 where $\mathbf{x}_t \in \{0,1\}^{|\Sigma|}$ is a one-hot character input, $\mathbf{h}_t \in (-1,1)^H$ is the hidden state ($H = 50$ for the eight-word demo across six random seeds $\{1, 2, 3, 5, 7, 8\}$; $H = 100$ for the 50 mixed vocabularies, seed 1), and $W_{xh}$, $W_{hh}$, and $W_{\text{out}}$ are the input, recurrent, and readout weight matrices.
 
 Networks were trained via truncated backpropagation through time (BPTT) minimizing next-character cross-entropy with $L_2$ weight decay ($\lambda = 10^{-4}$) and hidden-state dropout ($p = 0.15$ on the eight-word demo, sequence length 16; $p = 0.25$ on the 50 mixed vocabularies, adaptive sequence length $\ge 8$, learning rate $0.04$–$0.10$). Every 50 iterations, we recorded validation cross-entropy and **out-of-vocabulary word error**, defined as the fraction of characters in a stochastic autoregressive rollout that cannot be segmented into valid words from $\mathcal{V}^*$. Training stopped early once word error stayed $\le 3\%$ across three consecutive evaluations (or reached plateau).
@@ -106,13 +110,25 @@ Networks were trained via truncated backpropagation through time (BPTT) minimizi
 
 - **Prefix condensation and population geometry**: Trained RNNs were teacher-forced over held-out streams to collect hidden states $\mathbf{h}_t$. To average out transient cross-word carryover, *prefix-condensed* representations averaged $\mathbf{h}_t$ across occurrences of each unique in-word prefix. We computed agglomerative hierarchical clusterings of units and prefixes, pairwise prefix Pearson correlation matrices, PCA embeddings, pairwise within-category / between-category / label-shuffled $L_2$ distances and ANOVA variance explained ($\eta^2$) on the eight-word demo (6 seeds), and within- and between-label cosine similarity against label-shuffled controls across the 50 mixed vocabularies. Closed-loop PCA variance spectra and open-loop word trajectories were extracted from rollouts of trained models; population coherence in activation rasters was summarized by the mean pairwise absolute correlation across unit time courses ($\langle |r| \rangle$).
 - **Peak-vs-rest Selectivity Index (SI)**: For each unit $i$ and categorical feature $f$, category-mean activations $\mu_{i,c}$ were shifted to nonnegative rates $r_{i,c} = \mu_{i,c} - \min_{c'}\mu_{i,c'}$. Flat units (total range $\max_c \mu_{i,c} - \min_c \mu_{i,c} < 0.25$) were set to $\mathrm{SI} = 0$; otherwise,
-$$\mathrm{SI}_i(f) = \frac{r_{\max} - \bar{r}_{\text{rest}}}{r_{\max} + \bar{r}_{\text{rest}}}$$
-where $r_{\max} = \max_c r_{i,c}$ and $\bar{r}_{\text{rest}}$ is the mean shifted rate over all non-maximal categories.
+
+  $$
+  \mathrm{SI}_i(f) = \frac{r_{\max} - \bar{r}_{\text{rest}}}{r_{\max} + \bar{r}_{\text{rest}}}
+  $$
+
+  where $r_{\max} = \max_c r_{i,c}$ and $\bar{r}_{\text{rest}}$ is the mean shifted rate over all non-maximal categories.
 - **Chance-corrected linear decoding and the DFA-state oracle**: Linear classifiers decoded each feature from top-$k$ PCs, random subsets of $k$ hidden units (30 draws per seed), or full hidden states ($k = H$), evaluated on held-out sequences and chance-corrected relative to uniform label chance $p_0 = 1/K$:
-$$\mathrm{Acc}_{\text{cc}} = \frac{\mathrm{Acc} - p_0}{1 - p_0}$$
-Learning-stage readouts (**Figure 13B**) evaluated the same probes across sparse checkpoints spanning early normalized training progress ($0.00$–$0.21$). To separate genuine encoding of a non-DFA feature $y$ from statistical carryover of automaton state, we defined the **DFA-state oracle**:
-$$\mathrm{Acc}_{\text{oracle}}(y) = \sum_{s \in \mathcal{Q}_{\min}} P(s)\,\max_{y} P(y \mid s)$$
-transformed onto the same chance-corrected scale. Accuracy above $\mathrm{Acc}_{\text{oracle}}(y)$ indicates that $\mathbf{h}_t$ retains information about $y$ beyond minimal DFA state identity alone.
+
+  $$
+  \mathrm{Acc}_{\text{cc}} = \frac{\mathrm{Acc} - p_0}{1 - p_0}
+  $$
+
+  Learning-stage readouts (**Figure 13B**) evaluated the same probes across sparse checkpoints spanning early normalized training progress ($0.00$–$0.21$). To separate genuine encoding of a non-DFA feature $y$ from statistical carryover of automaton state, we defined the **DFA-state oracle**:
+
+  $$
+  \mathrm{Acc}_{\text{oracle}}(y) = \sum_{s \in \mathcal{Q}_{\min}} P(s)\,\max_{y} P(y \mid s)
+  $$
+
+  transformed onto the same chance-corrected scale. Accuracy above $\mathrm{Acc}_{\text{oracle}}(y)$ indicates that $\mathbf{h}_t$ retains information about $y$ beyond minimal DFA state identity alone.
 - **Synaptic weights and directed-graph motifs**: We measured Frobenius norms ($\|W_{xh}\|_F$, $\|W_{hh}\|_F$, $\|W_{\text{out}}\|_F$), input-to-recurrent ratio ($\|W_{xh}\|_F / \|W_{hh}\|_F$), per-unit mean input-drive fraction ($\overline{|W_{xh}|}_i / (\overline{|W_{xh}|}_i + \overline{|W_{hh}|}_i)$ averaged across units), and **$W_{xh}$ top-1 letter mass** (mean across units of $\max_j |W_{xh,ij}| / \sum_{j'} |W_{xh,ij'}|$). Recurrent digraph metrics were computed on off-diagonal $|W_{hh}|$ under two thresholds: (i) a **mean threshold** ($|W_{hh,ij}| \ge \mathrm{mean}(|W_{hh}|)$) for edge density and undirected mean shortest path length, and (ii) a **density-matched quantile threshold** (top 25% strongest edges, $q = 0.75$) for asymmetric versus mutual dyads and feedforward ($i \to j \to k, i \to k$) versus cyclic ($i \to j \to k \to i$) 3-node motifs. Complexity trends were fitted by choosing the best-fitting monotonic curve (linear, sigmoid, exponential-asymptote, or hyperbola) by adjusted $R^2$.
 
 ---
@@ -127,7 +143,7 @@ We first verified that next-character prediction suffices to learn the diagnosti
 
 **Figure 3.** Unsupervised acquisition of the eight-word `-ate`/`-at` lexicon ($H = 50$, seed 1). Left: training and validation cross-entropy per character (blue, green) alongside out-of-vocabulary character error during autoregressive rollout (dashed orange). Right: stochastic generation before training (red = out-of-vocabulary) versus after training (green = valid vocabulary words).
 
-Inspecting the trained model’s softmax outputs $P(x_{t+1} \mid x_{1:t})$ across sequential timesteps and all 27 condensed in-word prefixes shows how transitional-probability boundary signatures emerge from online prediction (**Figure 4**). Inside words, predicted probability concentrates near unity on the legal continuation (`p`$\to$`l`, `g/h/l/m/pl/sl`$\to$`a`, `a/ga/ha/la/ma/pla/sla`$\to$`t`, `at/gat/lat/plat/slat`$\to$`e`). At word completion—across 3-letter (`ate`, `hat`, `mat`), 4-letter (`gate`, `late`), and 5-letter (`plate`, `slate`) words—probability mass spreads across the valid word-initial characters (`a`, `c`, `g`, `h`, `l`, `m`, `p`, `s`). Drops in transitional probability at word boundaries thus appear directly as output readouts of minimal-DFA accept states.
+Inspecting the trained model’s softmax outputs $P(x_{t+1} \mid x_{1:t})$ across sequential timesteps and all 27 condensed in-word prefixes shows how transitional-probability boundary signatures emerge from online prediction (**Figure 4**). Inside words, predicted probability concentrates near unity on the legal continuation (`p` → `l`, `g/h/l/m/pl/sl` → `a`, `a/ga/ha/la/ma/pla/sla` → `t`, `at/gat/lat/plat/slat` → `e`). At word completion—across 3-letter (`ate`, `hat`, `mat`), 4-letter (`gate`, `late`), and 5-letter (`plate`, `slate`) words—probability mass spreads across the valid word-initial characters (`a`, `c`, `g`, `h`, `l`, `m`, `p`, `s`). Drops in transitional probability at word boundaries thus appear directly as output readouts of minimal-DFA accept states.
 
 ![Next-character softmax probabilities over sequential timesteps and condensed prefixes](figures/demo/fig_next_char_probs.jpg)
 

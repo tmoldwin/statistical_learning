@@ -1,4 +1,4 @@
-# Predictive Equivalence States as a Theory of Statistical Learning
+# A Recurrent Network Theory of Statistical Learning: Neural Multiplexing and Automaton-Complexity Scaling
 
 **Toviah Moldwin, Raneem Mahajne, and Idan Segev**  
 Edmond and Lily Safra Center for Brain Sciences, The Hebrew University of Jerusalem

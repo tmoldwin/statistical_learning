@@ -1,6 +1,6 @@
-# Predictive Equivalence States as a Theory of Statistical Learning
+# A Recurrent Network Theory of Statistical Learning: Neural Multiplexing and Automaton-Complexity Scaling
 
-> Working manuscript draft ([Markdown](paper/draft.md) · [HTML](paper/draft.html)) · ELSC Annual Retreat 2026 Poster: [PDF](poster/poster.pdf) · [HTML](poster/index.html)
+> Working manuscript draft ([Markdown](paper/draft.md) Â· [HTML](paper/draft.html)) Â· ELSC Annual Retreat 2026 Poster: [PDF](poster/poster.pdf) Â· [HTML](poster/index.html)
 
 **Toviah Moldwin, Raneem Mahajne, and Idan Segev**  
 Edmond and Lily Safra Center for Brain Sciences, The Hebrew University of Jerusalem

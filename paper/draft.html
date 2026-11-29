@@ -15,123 +15,30 @@
       throwOnError: false
     });"></script>
   <style>
-    :root {
-      --bg: #fafafa;
-      --paper: #ffffff;
-      --text: #1f2328;
-      --muted: #57606a;
-      --border: #e1e4e8;
-      --accent: #0969da;
-      --code-bg: #f3f4f6;
-    }
+    :root { --bg: #fafafa; --paper: #ffffff; --text: #1f2328; --muted: #57606a; --border: #e1e4e8; --accent: #0969da; --code-bg: #f3f4f6; }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 2rem 1rem 4rem;
-      background: var(--bg);
-      color: var(--text);
-      font-family: "Georgia", "Charter", "Cambria", serif;
-      font-size: 17px;
-      line-height: 1.68;
-    }
-    main {
-      max-width: 880px;
-      margin: 0 auto;
-      background: var(--paper);
-      padding: 3rem 3.5rem;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.04);
-    }
-    h1, h2, h3, h4 {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #111827;
-      line-height: 1.25;
-      margin-top: 2rem;
-      margin-bottom: 0.75rem;
-    }
-    h1 {
-      font-size: 1.95rem;
-      margin-top: 0;
-      margin-bottom: 0.6rem;
-      letter-spacing: -0.015em;
-    }
-    h2 {
-      font-size: 1.38rem;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 0.35rem;
-      margin-top: 2.4rem;
-    }
+    body { margin: 0; padding: 2rem 1rem 4rem; background: var(--bg); color: var(--text); font-family: "Georgia", "Charter", "Cambria", serif; font-size: 17px; line-height: 1.68; }
+    main { max-width: 880px; margin: 0 auto; background: var(--paper); padding: 3rem 3.5rem; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.04); }
+    h1, h2, h3, h4 { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111827; line-height: 1.25; margin-top: 2rem; margin-bottom: 0.75rem; }
+    h1 { font-size: 1.95rem; margin-top: 0; margin-bottom: 0.6rem; letter-spacing: -0.015em; }
+    h2 { font-size: 1.38rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; margin-top: 2.4rem; }
     h3 { font-size: 1.12rem; margin-top: 1.8rem; }
     h4 { font-size: 1.0rem; color: #374151; margin-top: 1.4rem; }
-    p.authors {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 0.96rem;
-      color: var(--muted);
-      margin-top: 0.2rem;
-      margin-bottom: 1.4rem;
-    }
+    p.authors { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.96rem; color: var(--muted); margin-top: 0.2rem; margin-bottom: 1.4rem; }
     p { margin: 0.85rem 0; text-align: justify; hyphens: auto; }
     ul, ol { margin: 0.75rem 0 1rem; padding-left: 1.6rem; }
     li { margin: 0.38rem 0; }
-    code {
-      font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
-      font-size: 0.86em;
-      background: var(--code-bg);
-      padding: 0.12em 0.35em;
-      border-radius: 4px;
-    }
-    hr {
-      border: 0;
-      border-top: 1px solid var(--border);
-      margin: 2rem 0;
-    }
-    figure {
-      margin: 2rem 0;
-      padding: 1rem;
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      text-align: center;
-    }
-    figure img {
-      max-width: 100%;
-      height: auto;
-      display: block;
-      margin: 0 auto;
-    }
-    figcaption {
-      margin-top: 0.9rem;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 0.89rem;
-      line-height: 1.5;
-      color: #374151;
-      text-align: left;
-    }
-    .math-block {
-      margin: 1.1rem 0;
-      overflow-x: auto;
-      text-align: center;
-    }
-    .references p {
-      font-size: 0.93rem;
-      line-height: 1.55;
-      padding-left: 2rem;
-      text-indent: -2rem;
-      text-align: left;
-      margin: 0.55rem 0;
-    }
+    code { font-family: "Consolas", "SFMono-Regular", Menlo, monospace; font-size: 0.86em; background: var(--code-bg); padding: 0.12em 0.35em; border-radius: 4px; }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }
+    figure { margin: 2rem 0; padding: 1rem; background: #ffffff; border: 1px solid var(--border); border-radius: 6px; text-align: center; }
+    figure img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+    figcaption { margin-top: 0.9rem; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 0.89rem; line-height: 1.5; color: #374151; text-align: left; }
+    .math-block { margin: 1.1rem 0; overflow-x: auto; text-align: center; }
+    .references p { font-size: 0.93rem; line-height: 1.55; padding-left: 2rem; text-indent: -2rem; text-align: left; margin: 0.55rem 0; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    @media (max-width: 720px) {
-      main { padding: 1.5rem 1.25rem; }
-      body { font-size: 16px; }
-    }
-    @media print {
-      body { background: #fff; padding: 0; font-size: 11pt; }
-      main { border: none; box-shadow: none; padding: 0; max-width: none; }
-      figure { break-inside: avoid; border: none; padding: 0.4rem 0; }
-    }
+    @media (max-width: 720px) { main { padding: 1.5rem 1.25rem; } body { font-size: 16px; } }
+    @media print { body { background: #fff; padding: 0; font-size: 11pt; } main { border: none; box-shadow: none; padding: 0; max-width: none; } figure { break-inside: avoid; border: none; padding: 0.4rem 0; } }
   </style>
 </head>
 <body>
@@ -193,7 +100,7 @@
 <h3>2.2 Experimental lexicons</h3>
 <p>We analyzed two primary lexicon regimes alongside a small set of vocabularies for trajectory visualization:</p>
 <ul>
-  <li><strong>Diagnostic eight-word lexicon</strong> (<code>eight_word_ate_at_demo_ns</code>): $\mathcal{V} = \{\text{ate, cat, gate, hat, late, mat, plate, slate}\}$ (lengths 3–5; $\lvert\Sigma\rvert = 10$ characters; $\lvert\mathcal{Q}_{\min}\rvert = 8$ minimal DFA states, 7 recurrent on the continuous stream; 27–30 condensed in-word prefixes; 30,000-character corpus, 90% train / 10% validation). Combining a length-varying <code>-ate</code> suffix chain (<code>ate</code>, <code>gate</code>, <code>late</code>, <code>plate</code>, <code>slate</code>) with an overlapping <code>-at</code> family (<code>cat</code>, <code>hat</code>, <code>mat</code>) breaks confounds among the five features: distinct prefixes at different onset positions share identical DFA states (e.g., <code>a</code> at position 1, <code>ga</code>/<code>la</code> at position 2, and <code>pla</code>/<code>sla</code> at position 3 all predict <code>t</code> → <code>e</code> → boundary), while the two suffix families separate countdown position-from-end (<code>ca</code>/<code>ha</code>/<code>ma</code> vs. <code>at</code>/<code>gat</code>/<code>lat</code>/<code>plat</code>/<code>slat</code>) from exact continuation identity.</li>
+  <li><strong>Diagnostic eight-word lexicon</strong> (<code>eight_word_ate_at_demo_ns</code>): $\mathcal{V} = \{$<code>ate</code>, <code>cat</code>, <code>gate</code>, <code>hat</code>, <code>late</code>, <code>mat</code>, <code>plate</code>, <code>slate</code>$\}$ (lengths 3–5; $\lvert\Sigma\rvert = 10$ characters; $\lvert\mathcal{Q}_{\min}\rvert = 8$ minimal DFA states, 7 recurrent on the continuous stream; 27–30 condensed in-word prefixes; 30,000-character corpus, 90% train / 10% validation). Combining a length-varying <code>-ate</code> suffix chain (<code>ate</code>, <code>gate</code>, <code>late</code>, <code>plate</code>, <code>slate</code>) with an overlapping <code>-at</code> family (<code>cat</code>, <code>hat</code>, <code>mat</code>) breaks confounds among the five features: distinct prefixes at different onset positions share identical DFA states (e.g., <code>a</code> at position 1, <code>ga</code>/<code>la</code> at position 2, and <code>pla</code>/<code>sla</code> at position 3 all predict <code>t</code> → <code>e</code> → boundary), while the two suffix families separate countdown position-from-end (<code>ca</code>/<code>ha</code>/<code>ma</code> vs. <code>at</code>/<code>gat</code>/<code>lat</code>/<code>plat</code>/<code>slat</code>) from exact continuation identity.</li>
   <li><strong>Small mixed trajectory lexicons</strong> (<strong>Figure 6</strong>): 2-word (<code>pet</code>, <code>mine</code>; DFA = 7), 3-word (<code>bat</code>, <code>pan</code>, <code>jar</code>; DFA = 8), and 4-word (<code>bet</code>, <code>sake</code>, <code>gleam</code>, <code>cement</code>; DFA = 15) mixed lexicons trained across two random initializations.</li>
   <li><strong>50 mixed-length English vocabularies</strong> (<code>mixed_vocab_dfa_ns</code>): To examine scaling across heterogeneous lexicons without holding word count or word length fixed, we constructed a balanced bank of 80 English words (20 words each of lengths 3, 4, 5, and 6). For each word count $n \in \{1, \dots, 25\}$, two vocabularies were sampled without replacement using a fixed random seed, producing 50 lexicons spanning $\lvert\mathcal{Q}_{\min}\rvert \in [4, 49]$ (corpus length ≥ 30,000 characters, scaled with lexicon size). Because vocabularies were drawn randomly from the pooled bank, word count and alphabet size co-vary with minimal DFA size in this sweep; we account for this covariance when interpreting scaling trends below.</li>
 </ul>
@@ -294,7 +201,7 @@ $$</div>
 <p>This perspective accounts for key phenomena emphasized by both existing traditions while making distinct empirical predictions. Boundary-locked drops in transitional probability (<strong>Figure 3B</strong>) arise directly at minimal-DFA accept states without a dedicated TP-threshold mechanism. At the same time, the network generates valid variable-length, overlapping words (<strong>Figure 3A</strong>) while supporting a <strong>multiplexed representation</strong> across subspaces: minimal DFA states and countdown position-from-end organize the dominant low-dimensional geometry (<strong>Figures 4–5B</strong>), words unfold as directed loops returning to a shared boundary hub (<strong>Figure 6</strong>), and multiple additional lexical variables—current character, onset-referenced position, and word identity—coexist simultaneously in the population above the DFA-state oracle (<strong>Figures 5C, 8</strong>), emerging at distinct dimensionalities and learning stages. A single predictive recurrent representation can thus carry both the minimal predictive state needed for online anticipation and richer lexical and positional information accessible to downstream readouts.</p>
 <h3>4.2 Biological recurrence, orthogonalized state machines, and sequence theory</h3>
 <p>A major motivation for grounding statistical learning in recurrent neural networks is biological: cortical and hippocampal microcircuits are densely recurrent dynamical systems that compute over time by evolving internal population states in response to incoming sensory streams (Buonomano &amp; Maass, 2009; Sussillo &amp; Barak, 2013; Mante et al., 2013; Barak, 2017; Vyas et al., 2020). Our findings connect directly to recent in vivo evidence from the hippocampus showing that learning structured sequential tasks drives neural populations to decorrelate and form an <strong>orthogonalized state machine</strong>—a biological finite-state automaton in which distinct latent states occupy nearly orthogonal subspaces (Sun et al., 2025).</p>
-<p>In our next-character RNNs, expanding the lexicon’s minimal DFA state count produces a closely related geometric mechanism: unit time courses progressively decorrelate ($\langle\lvert r\rvert\rangle$: 0.37 → 0.21), closed-loop population dimensionality expands across more principal components (<strong>Figure 7A–B</strong>), and between-state cosine similarity moves toward zero (<strong>Figure 7C</strong>). This dimensionality expansion via decorrelation is an important computational result in its own right: it illustrates how a continuous recurrent circuit stores a growing finite-state machine while minimizing interference among distinct predictive contexts. At the same time, an informative distinction emerges at the single-unit level. Whereas hippocampal CA1 in Sun et al. (2025) developed sparse single-neuron &quot;state cells&quot; captured by Hebbian and clone-structured models, our dense $\tanh$ RNNs trained with BPTT achieve population-level near-orthogonality through <strong>distributed mixed selectivity</strong> (yielding low single-unit peak-vs-rest SI for DFA despite high population coherence; <strong>Figure 7C</strong>). Comparing whether biological circuits rely on sparse state cells in hippocampus versus distributed mixed-selectivity state machines in neocortex—and how learning rules (Hebbian vs. error-driven) shape that trade-off—is a compelling open question for cognitive neuroscience.</p>
+<p>In our next-character RNNs, expanding the lexicon’s minimal DFA state count produces a closely related geometric mechanism: unit time courses progressively decorrelate ($\langle\lvert r\rvert\rangle$: 0.37 → 0.21), closed-loop population dimensionality expands across more principal components (<strong>Figure 7A–B</strong>), and between-state cosine similarity moves toward zero (<strong>Figure 7C</strong>). This dimensionality expansion via decorrelation is an important computational result in its own right: it illustrates how a continuous recurrent circuit stores a growing finite-state machine while minimizing interference among distinct predictive contexts. At the same time, an informative distinction emerges at the single-unit level. Whereas hippocampal CA1 in Sun et al. (2025) developed sparse single-neuron “state cells” captured by Hebbian and clone-structured models, our dense $\tanh$ RNNs trained with BPTT achieve population-level near-orthogonality through <strong>distributed mixed selectivity</strong> (yielding low single-unit peak-vs-rest SI for DFA despite high population coherence; <strong>Figure 7C</strong>). Comparing whether biological circuits rely on sparse state cells in hippocampus versus distributed mixed-selectivity state machines in neocortex—and how learning rules (Hebbian vs. error-driven) shape that trade-off—is a compelling open question for cognitive neuroscience.</p>
 <p>More broadly, our framework builds directly on <strong>Cleeremans, Servan-Schreiber, and McClelland (1989)</strong>, who established that simple recurrent networks trained on next-symbol prediction internalize finite-state automaton states, and <strong>Elman (1990)</strong>, who showed that next-character prediction errors peak at word boundaries—together with formal predictive-state theory ($\varepsilon$-machines and predictive state representations; Crutchfield &amp; Young, 1989; Littman et al., 2001) and recent mechanistic analyses of belief-state and automaton geometry in Transformers (Liu et al., 2023; Shai et al., 2024).</p>
 <p>While Cleeremans et al. (1989) demonstrated finite-state representation in SRNs prior to the statistical-learning paradigm of Saffran et al. (1996) and outside the debate between transitional probabilities and lexical chunking, applying that automaton principle directly to unsupervised word segmentation yields a concrete, testable theory of statistical learning. Building on this foundation, our analyses (1) quantitatively evaluate minimal-DFA geometry alongside competing lexical codes (word identity, position-from-beginning, position-from-end, and current character) in overlapping variable-length lexicons, showing that minimal DFA anchors the dominant low-dimensional manifold while multiple lexical variables coexist across broader subspaces; (2) introduce the <strong>DFA-state oracle</strong> to separate features inherited from automaton state from features multiplexed beyond it, revealing distinct subspace dimensionalities, early learning timescales, and an inverted population-versus-single-unit selectivity ranking; and (3) characterize complexity scaling across <strong>50 heterogeneous mixed-length English vocabularies</strong> ($H = 100$, DFA sizes 4–49), identifying dimensionality expansion via unit decorrelation and near-orthogonal state packing (with exploratory weight-matrix and recurrent-motif analyses reported in <strong>Supplementary Section S2</strong>).</p>
 <h3>4.3 Testable predictions for behavioral experiments and cognitive neuroscience</h3>

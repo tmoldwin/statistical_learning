@@ -12,6 +12,7 @@ venv/
 # with --save-snapshots (weight-snapshot history, can be GBs); run
 # scripts/strip_npz_snapshots.py first.
 experiments/**/model.pt
+experiments/**/model_learning/
 experiments/**/plots/
 experiments/**/input.txt
 experiments/**/shared/

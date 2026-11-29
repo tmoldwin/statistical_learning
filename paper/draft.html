@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Predictive Equivalence States as a Theory of Statistical Learning</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: '$', right: '$', display: false}
+      ],
+      throwOnError: false
+    });"></script>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --paper: #ffffff;
+      --text: #1f2328;
+      --muted: #57606a;
+      --border: #e1e4e8;
+      --accent: #0969da;
+      --code-bg: #f3f4f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1rem 4rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Georgia", "Charter", "Cambria", serif;
+      font-size: 17px;
+      line-height: 1.68;
+    }
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      background: var(--paper);
+      padding: 3rem 3.5rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+    }
+    h1, h2, h3, h4 {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #111827;
+      line-height: 1.25;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      font-size: 1.95rem;
+      margin-top: 0;
+      margin-bottom: 0.6rem;
+      letter-spacing: -0.015em;
+    }
+    h2 {
+      font-size: 1.38rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.35rem;
+      margin-top: 2.4rem;
+    }
+    h3 { font-size: 1.12rem; margin-top: 1.8rem; }
+    h4 { font-size: 1.0rem; color: #374151; margin-top: 1.4rem; }
+    p.authors {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.96rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
+      margin-bottom: 1.4rem;
+    }
+    p { margin: 0.85rem 0; text-align: justify; hyphens: auto; }
+    ul, ol { margin: 0.75rem 0 1rem; padding-left: 1.6rem; }
+    li { margin: 0.38rem 0; }
+    code {
+      font-family: "Consolas", "SFMono-Regular", Menlo, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      padding: 0.12em 0.35em;
+      border-radius: 4px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 2rem 0;
+    }
+    figure {
+      margin: 2rem 0;
+      padding: 1rem;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      text-align: center;
+    }
+    figure img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+    figcaption {
+      margin-top: 0.9rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 0.89rem;
+      line-height: 1.5;
+      color: #374151;
+      text-align: left;
+    }
+    .math-block {
+      margin: 1.1rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .references p {
+      font-size: 0.93rem;
+      line-height: 1.55;
+      padding-left: 2rem;
+      text-indent: -2rem;
+      text-align: left;
+      margin: 0.55rem 0;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    @media (max-width: 720px) {
+      main { padding: 1.5rem 1.25rem; }
+      body { font-size: 16px; }
+    }
+    @media print {
+      body { background: #fff; padding: 0; font-size: 11pt; }
+      main { border: none; box-shadow: none; padding: 0; max-width: none; }
+      figure { break-inside: avoid; border: none; padding: 0.4rem 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+<h1>Predictive Equivalence States as a Theory of Statistical Learning</h1>
+<p class="authors"><strong>Toviah Moldwin, Raneem Mahajne, and Idan Segev</strong><br />Edmond and Lily Safra Center for Brain Sciences, The Hebrew University of Jerusalem</p>
+<hr />
+<h2>Highlights</h2>
+<ul>
+  <li>Minimal finite-state automata offer a predictive framework for statistical learning.</li>
+  <li>Next-character RNNs organize dominant geometry around minimal DFA states.</li>
+  <li>Multiple lexical features coexist above a DFA-state oracle across neural subspaces.</li>
+  <li>Words unfold as invariant cyclic trajectories anchored to a shared boundary hub.</li>
+  <li>Larger DFAs expand dimensionality via unit decorrelation and orthogonal packing.</li>
+</ul>
+<hr />
+<h2>Abstract</h2>
+<p>How learners acquire word-like structure from continuous, unsegmented sensory streams—statistical learning—remains a central question in cognitive science. Existing accounts divide largely between <em>local transitional-probability models</em>, which locate boundaries at dips in adjacent conditional probabilities, and <em>explicit chunking or Bayesian lexicon models</em>, which store or infer discrete word tokens. Here, we propose a biologically grounded recurrent-network theory: when a recurrent neural network (RNN) minimizes online next-token prediction error, its dominant population geometry embeds the language’s <strong>minimal deterministic finite automaton (minimal DFA)</strong>—the equivalence classes of prefixes sharing identical future continuations—while simultaneously multiplexing multiple lexical variables across neural subspaces. Evaluating vanilla RNNs trained solely on next-character prediction across a diagnostic eight-word lexicon ($H = 50$, six seeds) and 50 mixed-length English vocabularies ($H = 100$, minimal DFA sizes 4–49), we show that online prediction produces valid word generation and boundary-locked probability dispersion; dominant population geometry aligns with minimal DFA state ($\eta^2 \approx 0.88$; within-state cosine ≈ 0.70–0.85) with words unfolding as cyclic trajectories anchored to a shared boundary hub; linear decoders benchmarked against a <strong>DFA-state oracle</strong> reveal current character, onset-referenced position, and word identity coexisting above the oracle across subspaces of increasing dimensionality alongside pervasive single-unit mixed selectivity; and acquisition iterations track minimal DFA size ($R^2 = 0.92$), with networks storing larger automata by decorrelating unit activity, expanding manifold dimensionality, and packing states toward near-orthogonality—paralleling recent in vivo evidence for orthogonalized state machines in hippocampus.</p>
+<p><strong>Keywords:</strong> Statistical learning; Word segmentation; Predictive processing; Deterministic finite automata; Recurrent neural networks; Representational geometry</p>
+<hr />
+<h2>1. Introduction</h2>
+<h3>1.1 The representational question in statistical learning</h3>
+<p>Spoken language arrives as a continuous acoustic stream without consistent silences or explicit boundary cues between words. Yet 8-month-old infants, adults, and non-human animals rapidly detect word-like regularities from brief, unsupervised exposure to continuous sequences (Saffran, Aslin, &amp; Newport, 1996; Aslin, Saffran, &amp; Newport, 1998; Toro &amp; Trobal&#243;n, 2005; Batterink, Paller, &amp; Reber, 2019). In the paradigm of Saffran et al. (1996), listeners exposed to an unsegmented concatenation of trisyllabic pseudowords (e.g., <code>bupadokutabakutababupado...</code>) subsequently discriminate recurring <em>words</em> (<code>bupado</code>) from boundary-spanning <em>part-words</em> (<code>padoku</code>). Despite extensive behavioral, developmental, and neuroimaging work, an open theoretical question persists: <strong>What primary representational structure does a learner acquire during unsupervised statistical learning?</strong></p>
+<h3>1.2 Existing accounts: Local transitional probabilities and explicit word chunks</h3>
+<p>Computational accounts of statistical word segmentation have largely developed along two lines (for review, see Thiessen, Kronstein, &amp; Hufnagle, 2013):</p>
+<ol>
+  <li><strong>Local transitional-probability (TP) and boundary-detection accounts</strong> propose that learners track adjacent conditional probabilities—forward $P(x_t \mid x_{t-1})$ or backward $P(x_{t-1} \mid x_t)$—and segment streams where TPs drop locally (Saffran et al., 1996; Aslin et al., 1998; Pelucchi, Hay, &amp; Saffran, 2009). Local TPs account well for non-overlapping, fixed-length artificial languages, yet natural lexicons feature overlapping prefixes and suffixes, variable word lengths, and words nested inside longer words (e.g., <em>hat</em> inside <em>hate</em>, or <em>ate</em> inside <em>late</em>, <em>plate</em>, and <em>slate</em>). In such lexicons, adjacent transition statistics are frequently ambiguous across positions, and boundary-threshold accounts leave unspecified how sequential context is maintained for sequence generation.</li>
+  <li><strong>Explicit chunking and Bayesian lexicon-extraction accounts</strong>—including memory-based chunkers such as PARSER (Perruchet &amp; Vinter, 1998), autoassociative chunk extractors such as TRACX (French, Addyman, &amp; Mareschal, 2011), and non-parametric Bayesian segmentation models (Goldwater, Griffiths, &amp; Johnson, 2009; Frank, Goldwater, Griffiths, &amp; Tenenbaum, 2010)—address variable-length and overlapping lexicons by explicitly extracting, reinforcing, or inferring discrete <em>word tokens</em> in a mental lexicon. These models account for a wide range of human behavioral findings while building discrete <strong>word-identity units</strong> (lexical slots or stored chunks) into their architecture or hypothesis space. Accordingly, they naturally lead to the expectation that internal representations should organize prominently around word identity and start-aligned chunk position, and that acquisition difficulty should track lexicon size (number of words) or word length.</li>
+</ol>
+<h3>1.3 A predictive-automaton theory of statistical learning</h3>
+<p>Here, we propose a biologically grounded alternative: that statistical learning emerges when a recurrent neural circuit minimizes online next-token prediction error over a continuous sensory stream, without dedicated boundary detectors or explicit word slots. This proposal draws on two converging foundations:</p>
+<ul>
+  <li><strong>Biological recurrence and neural state machines</strong>: Cortical and hippocampal microcircuits are densely recurrent dynamical networks whose ongoing activity integrates sensory history through state-dependent population trajectories (Buonomano &amp; Maass, 2009; Sussillo &amp; Barak, 2013; Mante et al., 2013; Barak, 2017; Vyas et al., 2020), aligning naturally with <strong>predictive processing</strong> (Rao &amp; Ballard, 1999; Friston, 2005; Clark, 2013). Crucially, recent in vivo calcium imaging of mouse hippocampus demonstrated that learning structured sequential tasks causes neural populations to decorrelate and self-organize into an <strong>orthogonalized state machine</strong>—a biological finite-state automaton whose latent states become nearly orthogonal in population space (Sun et al., 2025).</li>
+  <li><strong>Minimal automata as the sufficient statistic for prediction</strong>: Formal language theory and computational mechanics identify the exact computational-level sufficient statistic for online sequence prediction (Marr, 1982; Crutchfield &amp; Young, 1989; Littman, Sutton, &amp; Singh, 2001). For any finite vocabulary $\mathcal{V}$ concatenated without separators, optimal next-symbol prediction requires tracking the current state of the vocabulary’s <strong>minimal deterministic finite automaton (minimal DFA)</strong>. Minimal DFA states correspond to <strong>Myhill–Nerode equivalence classes</strong>: any two input prefixes that share the exact same distribution of legal future continuations belong to the same predictive equivalence state, even when they occur inside different words and at different positions from word onset. Classic connectionist work established that simple recurrent networks (SRNs) trained on next-symbol prediction internalize finite-state automaton states (Cleeremans, Servan-Schreiber, &amp; McClelland, 1989) and exhibit elevated prediction errors at word boundaries (Elman, 1990). Applying this finite-state principle directly as a theory of statistical word segmentation allows us to examine how minimal DFA geometry anchors the dominant population code, how multiple lexical features coexist across neural subspaces, and how population dimensionality and unit decorrelation scale with lexical complexity.</li>
+</ul>
+<p><strong>Figure 1</strong> illustrates how minimal DFA complexity can diverge from basic lexicon statistics. Vocabulary A (<code>bat</code>, <code>bake</code>, <code>bank</code>) and Vocabulary B (<code>hat</code>, <code>hate</code>, <code>late</code>) are matched on word count ($N = 3$), word-length distribution (one 3-letter and two 4-letter words), and total character count (11 characters). Because Vocabulary A shares a single prefix branch (<code>ba-</code>) whose completions merge onto one accept state, its minimal DFA has <strong>6 states</strong>. In Vocabulary B, <code>hat</code> is both a complete word and a prefix of <code>hate</code>, while <code>late</code> merges with <code>hate</code> only at the final <code>-e</code>, yielding <strong>8 states</strong> and two distinct accept nodes. Under an explicit lexicon-count view, both vocabularies contain three equal-length-matched words. Under a <strong>predictive-automaton view</strong>, minimal DFA state count ($\lvert\mathcal{Q}_{\min}\rvert$) captures the predictive state complexity of the lexicon, and internal neural representations should align prospectively with predictive equivalence classes.</p>
+<figure>
+  <img src="figures/demo/fig_mixed_vocab_dfa_examples.jpg" alt="Mixed vocabularies matched for word count yield distinct minimal DFAs" loading="lazy" />
+  <figcaption><strong>Figure 1.</strong> Two mixed-length vocabularies matched for lexicon size ($N = 3$ words) and word-length distribution (lengths 3, 4, and 4) yield distinct minimal deterministic finite automata (minimal DFAs). Vocabulary A (<code>bat</code>, <code>bake</code>, <code>bank</code>; left) collapses into 6 predictive equivalence states with a single accept (word-completion) node, whereas Vocabulary B (<code>hat</code>, <code>hate</code>, <code>late</code>; right) requires 8 states and two distinct accept nodes because <code>hat</code> is nested inside <code>hate</code> and converges with <code>late</code> only after <code>-t</code>. Colors in the sample streams illustrate word identity for visualization; boundaries are omitted during training.</figcaption>
+</figure>
+<p>Framing statistical learning around minimal predictive-equivalence states organizes our investigation across Marr’s (1982) three levels of analysis:</p>
+<ul>
+  <li><strong>Computational level</strong>: Optimal next-symbol prediction over an unsegmented lexicon defines minimal DFA equivalence classes as the sufficient internal state (<strong>Figure 1</strong>).</li>
+  <li><strong>Algorithmic / representational level</strong>: Analyzing vanilla RNNs trained solely on next-character prediction reveals how this automaton anchors a multiplexed continuous representation, yielding testable predictions regarding cross-word prefix merging, prospective (<em>position-from-end</em>) versus retrospective (<em>position-from-beginning</em>) alignment, single-unit mixed selectivity and linear subspace readouts benchmarked against a <strong>DFA-state oracle</strong>, closed-loop word trajectories, and dimensionality expansion via unit decorrelation across mixed vocabularies.</li>
+  <li><strong>Implementational level (exploratory)</strong>: Supplementary analyses examine how learned input and recurrent weight matrices and directed-graph motifs co-vary with minimal DFA size (<strong>Supplementary Section S2</strong>).</li>
+</ul>
+<hr />
+<h2>2. Computational Framework and Methods</h2>
+<h3>2.1 Unsegmented corpora, minimal DFAs, and lexical feature labels</h3>
+<p>Each corpus was an unsegmented stream formed by concatenating uniformly sampled words from a finite vocabulary $\mathcal{V}$ without spaces or boundary delimiters. For each $\mathcal{V}$, we built its prefix trie, connected completed word ends back to the onset transitions of $\mathcal{V}^+$, and applied Hopcroft minimization to obtain the unique minimal DFA $\mathcal{M}_{\min}(\mathcal{V})$ with state set $\mathcal{Q}_{\min}$.</p>
+<p>At every timestep $t$ in an evaluation stream, we assigned five ground-truth categorical labels:</p>
+<ol>
+  <li><strong>Minimal DFA state</strong> ($s_t \in \mathcal{Q}_{\min}$): the exact predictive equivalence class after observing $x_{1:t}$.</li>
+  <li><strong>Current character</strong> ($c_t \in \Sigma$): the sensory input at timestep $t$.</li>
+  <li><strong>Word identity</strong> ($w_t \in \mathcal{V}$): the lexical item currently being processed.</li>
+  <li><strong>Position from beginning</strong> ($p_t^{\rightarrow} \in \{0, \dots, \lvert w_t\rvert - 1\}$): forward index from word onset (0 = first character).</li>
+  <li><strong>Position from end</strong> ($p_t^{\leftarrow} = \lvert w_t\rvert - 1 - p_t^{\rightarrow}$): prospective countdown to word completion (0 = final character, increasing toward word onset).</li>
+</ol>
+<h3>2.2 Experimental lexicons</h3>
+<p>We analyzed two primary lexicon regimes alongside a small set of vocabularies for trajectory visualization:</p>
+<ul>
+  <li><strong>Diagnostic eight-word lexicon</strong> (<code>eight_word_ate_at_demo_ns</code>): $\mathcal{V} = \{\text{ate, cat, gate, hat, late, mat, plate, slate}\}$ (lengths 3–5; $\lvert\Sigma\rvert = 10$ characters; $\lvert\mathcal{Q}_{\min}\rvert = 8$ minimal DFA states, 7 recurrent on the continuous stream; 27–30 condensed in-word prefixes; 30,000-character corpus, 90% train / 10% validation). Combining a length-varying <code>-ate</code> suffix chain (<code>ate</code>, <code>gate</code>, <code>late</code>, <code>plate</code>, <code>slate</code>) with an overlapping <code>-at</code> family (<code>cat</code>, <code>hat</code>, <code>mat</code>) breaks confounds among the five features: distinct prefixes at different onset positions share identical DFA states (e.g., <code>a</code> at position 1, <code>ga</code>/<code>la</code> at position 2, and <code>pla</code>/<code>sla</code> at position 3 all predict <code>t</code> → <code>e</code> → boundary), while the two suffix families separate countdown position-from-end (<code>ca</code>/<code>ha</code>/<code>ma</code> vs. <code>at</code>/<code>gat</code>/<code>lat</code>/<code>plat</code>/<code>slat</code>) from exact continuation identity.</li>
+  <li><strong>Small mixed trajectory lexicons</strong> (<strong>Figure 6</strong>): 2-word (<code>pet</code>, <code>mine</code>; DFA = 7), 3-word (<code>bat</code>, <code>pan</code>, <code>jar</code>; DFA = 8), and 4-word (<code>bet</code>, <code>sake</code>, <code>gleam</code>, <code>cement</code>; DFA = 15) mixed lexicons trained across two random initializations.</li>
+  <li><strong>50 mixed-length English vocabularies</strong> (<code>mixed_vocab_dfa_ns</code>): To examine scaling across heterogeneous lexicons without holding word count or word length fixed, we constructed a balanced bank of 80 English words (20 words each of lengths 3, 4, 5, and 6). For each word count $n \in \{1, \dots, 25\}$, two vocabularies were sampled without replacement using a fixed random seed, producing 50 lexicons spanning $\lvert\mathcal{Q}_{\min}\rvert \in [4, 49]$ (corpus length ≥ 30,000 characters, scaled with lexicon size). Because vocabularies were drawn randomly from the pooled bank, word count and alphabet size co-vary with minimal DFA size in this sweep; we account for this covariance when interpreting scaling trends below.</li>
+</ul>
+<h3>2.3 Recurrent neural network architecture and training</h3>
+<p>To study online prediction in a minimal recurrent architecture without built-in chunking buffers or explicit attention lookup, we trained single-layer vanilla Elman RNNs (<strong>Figure 2</strong>):</p>
+<div class="math-block">$$
+\mathbf{h}_t = \tanh(W_{xh}\mathbf{x}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h), \qquad \hat{\mathbf{p}}_{t+1} = \mathrm{softmax}(W_{\text{out}}\mathbf{h}_t + \mathbf{b}_y)
+$$</div>
+<p>where $\mathbf{x}_t \in \{0,1\}^{\lvert\Sigma\rvert}$ is a one-hot character input, $\mathbf{h}_t \in (-1,1)^H$ is the hidden state ($H = 50$ for the eight-word demo across six random seeds $\{1, 2, 3, 5, 7, 8\}$; $H = 100$ for the 50 mixed vocabularies, seed 1), and $W_{xh}$, $W_{hh}$, and $W_{\text{out}}$ are the input, recurrent, and readout weight matrices.</p>
+<p>Networks were trained via truncated backpropagation through time (BPTT) minimizing next-character cross-entropy with $L_2$ weight decay ($\lambda = 10^{-4}$) and hidden-state dropout ($p = 0.15$ on the eight-word demo, sequence length 16; $p = 0.25$ on the 50 mixed vocabularies, adaptive sequence length ≥ 8, learning rate 0.04–0.10). Every 50 iterations, we recorded validation cross-entropy and <strong>out-of-vocabulary word error</strong>, defined as the fraction of characters in a stochastic autoregressive rollout that cannot be segmented into valid words from $\mathcal{V}^*$. Training stopped early once word error stayed ≤ 3% across three consecutive evaluations (or reached plateau).</p>
+<figure>
+  <img src="../plots/training_diagram/02_bptt_and_rnn.svg" alt="Elman RNN architecture and next-character BPTT training" loading="lazy" />
+  <figcaption><strong>Figure 2.</strong> Model architecture and unsupervised training setup. A single-layer Elman RNN receives one-hot character inputs $\mathbf{x}_t$ from an unsegmented stream, updates recurrent hidden states $\mathbf{h}_t = \tanh(W_{xh}\mathbf{x}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h)$, and produces a softmax probability distribution over the next character. Weights are updated solely via next-character cross-entropy loss across consecutive stream windows (bottom) using truncated BPTT, with no word-boundary cues or lexical labels.</figcaption>
+</figure>
+<h3>2.4 Representational, selectivity, and decoding analyses</h3>
+<h4>Prefix condensation and population geometry</h4>
+<p>Trained RNNs were teacher-forced over held-out streams to collect hidden states $\mathbf{h}_t$. To average out transient cross-word carryover, <em>prefix-condensed</em> representations averaged $\mathbf{h}_t$ across occurrences of each unique in-word prefix. We computed agglomerative hierarchical clusterings of units and prefixes, pairwise prefix Pearson correlation matrices, PCA embeddings, pairwise within-category / between-category / label-shuffled $L_2$ distances and ANOVA variance explained ($\eta^2$) on the eight-word demo (6 seeds), and within- and between-label cosine similarity against label-shuffled controls across the 50 mixed vocabularies. Closed-loop PCA variance spectra and open-loop word trajectories were extracted from rollouts of trained models; population coherence in activation rasters was summarized by the mean pairwise absolute correlation across unit time courses ($\langle\lvert r\rvert\rangle$).</p>
+<h4>Peak-vs-rest Selectivity Index (SI)</h4>
+<p>For each unit $i$ and categorical feature $f$, category-mean activations $\mu_{i,c}$ were shifted to nonnegative rates $r_{i,c} = \mu_{i,c} - \min_{c&#39;}\mu_{i,c&#39;}$. Flat units (total range $\max_c \mu_{i,c} - \min_c \mu_{i,c} &lt; 0.25$) were set to $\mathrm{SI} = 0$; otherwise,</p>
+<div class="math-block">$$
+\mathrm{SI}_i(f) = \frac{r_{\max} - \bar{r}_{\text{rest}}}{r_{\max} + \bar{r}_{\text{rest}}}
+$$</div>
+<p>where $r_{\max} = \max_c r_{i,c}$ and $\bar{r}_{\text{rest}}$ is the mean shifted rate over all non-maximal categories.</p>
+<h4>Chance-corrected linear decoding and the DFA-state oracle</h4>
+<p>Linear classifiers decoded each feature from top-$k$ PCs, random subsets of $k$ hidden units (30 draws per seed), or full hidden states ($k = H$), evaluated on held-out sequences and chance-corrected relative to uniform label chance $p_0 = 1/K$:</p>
+<div class="math-block">$$
+\mathrm{Acc}_{\text{cc}} = \frac{\mathrm{Acc} - p_0}{1 - p_0}
+$$</div>
+<p>Learning-stage readouts (<strong>Figure 8B</strong>) evaluated the same probes across sparse checkpoints spanning early normalized training progress (0.00–0.21). To separate genuine encoding of a non-DFA feature $y$ from statistical carryover of automaton state, we defined the <strong>DFA-state oracle</strong>:</p>
+<div class="math-block">$$
+\mathrm{Acc}_{\text{oracle}}(y) = \sum_{s \in \mathcal{Q}_{\min}} P(s)\,\max_{y} P(y \mid s)
+$$</div>
+<p>transformed onto the same chance-corrected scale. Because both linear probes and the oracle undergo the same strictly increasing affine normalization relative to uniform chance $p_0 = 1/K$, whether a readout exceeds the oracle is invariant to non-uniform class marginals (such as positional indices in variable-length lexicons, which shift both curves and oracles upward together). Estimating $\hat{P}(s)$ and $\hat{P}(y \mid s)$ empirically on each evaluation slice introduces a modest finite-sample upward bias relative to the asymptotic infinite-stream oracle (e.g., ≈ 0.23 vs. 0.12 chance-corrected for word identity on the eight-word lexicon), making $\mathrm{Acc}_{\text{oracle}}(y)$ a conservative benchmark: accuracy above it indicates that $\mathbf{h}_t$ retains information about $y$ beyond minimal DFA state identity alone. Methods for exploratory synaptic weight and directed-graph motif analyses are detailed in <strong>Supplementary Section S2</strong>.</p>
+<hr />
+<h2>3. Results</h2>
+<h3>3.1 Implicit word acquisition and emergent transitional-probability boundaries</h3>
+<p>We first verified that next-character prediction suffices to learn the diagnostic eight-word <code>-ate</code>/<code>-at</code> lexicon (<code>ate, cat, gate, hat, late, mat, plate, slate</code>) from an unsegmented stream (<strong>Figure 3A</strong>). Training and validation cross-entropy dropped from random initialization (~2.3–3.5 nats/char) to a plateau near ~0.58 nats/char, reflecting the irreducible uncertainty at word boundaries. Over the same ~300–400 iterations, out-of-vocabulary error during autoregressive rollout fell from ~98% to ≤ 3%. Before training, open-loop sampling produced random character strings; after training, the network generated valid concatenations of vocabulary words across all three word lengths.</p>
+<p>Inspecting the trained model’s softmax outputs $P(x_{t+1} \mid x_{1:t})$ across sequential timesteps and all 27 condensed in-word prefixes shows how transitional-probability boundary signatures emerge from online prediction (<strong>Figure 3B</strong>). Inside words, predicted probability concentrates near unity on the legal continuation (<code>p</code> → <code>l</code>, <code>g/h/l/m/pl/sl</code> → <code>a</code>, <code>a/ga/ha/la/ma/pla/sla</code> → <code>t</code>, <code>at/gat/lat/plat/slat</code> → <code>e</code>). At word completion—across 3-letter (<code>ate</code>, <code>hat</code>, <code>mat</code>), 4-letter (<code>gate</code>, <code>late</code>), and 5-letter (<code>plate</code>, <code>slate</code>) words—probability mass spreads across the valid word-initial characters (<code>a</code>, <code>c</code>, <code>g</code>, <code>h</code>, <code>l</code>, <code>m</code>, <code>p</code>, <code>s</code>). Drops in transitional probability at word boundaries thus appear directly as output readouts of minimal-DFA accept states.</p>
+<figure>
+  <img src="figures/demo/fig03_04_learning_and_probs.jpg" alt="Learning curves, before/after text generation, and next-character probability distributions" loading="lazy" />
+  <figcaption><strong>Figure 3.</strong> Unsupervised acquisition and emergent boundary-locked predictive uncertainty on the eight-word <code>-ate</code>/<code>-at</code> lexicon ($H = 50$, seed 1). <strong>A:</strong> Training and validation cross-entropy per character (blue, green) alongside out-of-vocabulary character error during autoregressive rollout (dashed orange; left), and stochastic generation before training (red = out-of-vocabulary) versus after training (green = valid vocabulary words; right). <strong>B:</strong> Next-character probability distributions $P(x_{t+1} \mid x_{1:t})$ (red dots = actual next character) over sequential teacher-forced timesteps (top) and averaged over 27 unique in-word prefixes (bottom; tick color = minimal DFA state). Predictions approach certainty inside words and disperse across legal word-onset letters at every accept state across all word lengths.</figcaption>
+</figure>
+<hr />
+<h3>3.2 Population geometry aligns with minimal-DFA states and boundary countdown</h3>
+<p>We next examined how the hidden population represents lexical structure internally on the eight-word lexicon. Across sequential timesteps, hidden units exhibit structured, repeating activation patterns (<strong>Figure 4A</strong>). When hidden states are averaged by in-word prefix and biclustered across units and prefixes (<strong>Figure 4B</strong>), prefixes group predominantly by <strong>minimal DFA state</strong>: <code>{ga, la, pla, sla}</code> form one cluster, <code>{ha, ma}</code> form a second, <code>{at, gat, lat, plat, slat}</code> form a third, and word completions <code>{hat, mat}</code> and <code>{ate, gate, late, plate, slate}</code> cluster adjacent to one another across 3-, 4-, and 5-letter words.</p>
+<figure>
+  <img src="figures/demo/fig05_06_activations.jpg" alt="Sequential hidden-unit activation heatmap and prefix-clustered activations" loading="lazy" />
+  <figcaption><strong>Figure 4.</strong> Hidden-unit population activity on the eight-word <code>-ate</code>/<code>-at</code> lexicon ($H = 50$, seed 1). <strong>A:</strong> Hidden-unit activations ($\tanh$) across sequential timesteps of an unsegmented corpus excerpt (units hierarchically clustered; $x$-axis tick color = minimal DFA state). <strong>B:</strong> Prefix-condensed activations (27 unique prefixes averaged over 50 timesteps), biclustered across hidden units and prefixes. Prefixes sharing identical predictive continuations (minimal DFA state) cluster largely together across words and onset positions.</figcaption>
+</figure>
+<p>The prefix-by-prefix Pearson correlation matrix (<strong>Figure 5A</strong>) makes this equivalence-class organization directly visible. Distinct prefixes at different positions from word start show strong positive correlation whenever they belong to the same minimal DFA state—grouping <code>a</code>, <code>ga</code>, <code>la</code>, <code>pla</code>, and <code>sla</code> into one correlation block; <code>at</code>, <code>gat</code>, <code>lat</code>, <code>plat</code>, and <code>slat</code> into a second; and completed words (<code>cat</code>, <code>hat</code>, <code>ate</code>, <code>gate</code>, <code>late</code>, <code>plate</code>, <code>slate</code>) into a shared accept-state block (with weaker internal sub-structure differentiating <code>-at</code> from <code>-ate</code> endings).</p>
+<p>Projecting condensed hidden states onto their top two principal components (64.5% of variance: PC1 36.1%, PC2 28.4%) illustrates the low-dimensional manifold geometry (<strong>Figure 5B</strong>). In this 2D plane, prefixes separate into compact clusters matching minimal DFA states. Coloring the same projection by the four alternative lexical features reveals a clear prospective hierarchy: <strong>current character</strong> and <strong>position-from-end</strong> align cleanly across clusters, <strong>position-from-beginning</strong> mixes within shared DFA clusters, and <strong>word identity</strong> is interspersed across all clusters.</p>
+<p>Pairwise $L_2$ distances across six independent seeds confirm this ordering quantitatively (<strong>Figure 5B</strong>, bottom right). Mean within-category distance relative to between-category and label-shuffled baselines is smallest for <strong>minimal DFA state</strong> (≈ 2.3 vs. ≈ 7.6 between/shuffle), followed by <strong>current character</strong> (≈ 3.6) and <strong>position-from-end</strong> (≈ 3.7). <strong>Position-from-beginning</strong> shows substantially weaker clustering (≈ 5.9), and <strong>word identity</strong> sits at the shuffle baseline (within-distance ≈ 7.8 vs. between/shuffle ≈ 7.3–7.4). Complementary variance-explained estimates computed on the same six-seed hidden states agree with these distance profiles ($\eta^2 \approx 0.88$ for DFA state, ≈ 0.38 for position-from-beginning, and ≈ 0.06 for word identity). Thus, the dominant hidden geometry of the trained RNN is organized around prospective predictive equivalence and countdown to word completion.</p>
+<h3>3.3 Multiplexed lexical representations, single-unit mixed selectivity, and the DFA-state oracle</h3>
+<p>While low-dimensional geometry reveals the minimal-DFA backbone of the representation, it leaves open which additional lexical variables remain linearly decodable across broader subspaces or individual hidden units. Because electrophysiology and cognitive neuroscience frequently examine single-neuron tuning alongside population decoding, we next analyzed single-unit selectivity and multi-dimensional linear readouts on the eight-word lexicon.</p>
+<p>Evaluating peak-vs-rest selectivity (SI) uncovers exemplar units tuned to every lexical feature (<strong>Supplementary Figure S1</strong>): a DFA-state unit (<code>h2</code>, SI = 0.65), a character-tuned unit (<code>h12</code>, SI = 0.80), a <strong>word-onset</strong> unit (<code>h39</code>, SI = 0.92, active specifically at position 0), a <strong>position-from-end</strong> unit (<code>h32</code>, SI = 0.69), and a unit showing elevated mean activation for <code>hat</code> and <code>mat</code> (<code>h6</code>, SI = 0.68). Examining <code>h6</code>’s trace illustrates how single-unit means combine multiple regularities: <code>h6</code> drops to −1 specifically on the word-final character <code>e</code> of the <code>-ate</code> words, raising its mean response on the shorter <code>-at</code> words (<code>hat</code>, <code>mat</code>) that lack a final <code>e</code>. Single-unit tuning alone therefore conflates lexical variables that share overlapping contingencies—motivating a population-level baseline to test which features are encoded beyond minimal DFA state.</p>
+<p>Benchmarking linear population decoders against the <strong>DFA-state oracle</strong> across top-$k$ principal components and random neuron subsets (6 seeds; <strong>Figure 5C</strong>, left and center) reveals a <strong>multiplexed, subspace-stratified code</strong>:</p>
+<ol>
+  <li><strong>Subspace stratification across lexical features</strong>: Linear decoding of minimal DFA state, position-from-end, and current character saturates within the first 3–5 PCs (or ~8–10 random neurons). Position-from-beginning reaches ≈ 0.92 within ~6–7 PCs. Word-identity decoding remains near chance (≤ 0.10) across the first five PCs, climbing steadily across higher-order PCs (6–20+) to ≈ 0.57 when reading out the full 50-unit hidden state.</li>
+  <li><strong>Multiple lexical features coexist beyond the DFA-state oracle</strong>: At the same time, the population retains substantial lexical information beyond minimal DFA state alone. Position-from-end tracks its DFA-state oracle closely (≈ 1.00), whereas current character (≈ 0.98 vs. oracle ≈ 0.76), position-from-beginning (≈ 0.92 vs. oracle ≈ 0.56), and word identity (≈ 0.57 vs. oracle ≈ 0.23) all exceed their respective DFA-state oracles when broader subspaces or the full hidden state are read out. Because recurrent dynamics are continuous and leaky, multiple forms of lexical information coexist within the same population: minimal DFA state anchors the dominant low-dimensional backbone, while character identity, onset-referenced position, and word identity remain linearly accessible across progressively broader subspaces.</li>
+</ol>
+<p>Across all six seeds, pooled single-unit SI distributions overlap broadly across all five features (<strong>Figure 5C</strong>, right), indicating pervasive <strong>mixed selectivity</strong> across the hidden population.</p>
+<figure>
+  <img src="figures/demo/fig05_geom_and_decoding.jpg" alt="Hidden-state correlation matrix, PCA geometry, multi-seed feature separation, multiplexed linear decoding, and SI density" loading="lazy" />
+  <figcaption><strong>Figure 5.</strong> Population geometry, multiplexed linear readouts relative to the DFA-state oracle, and single-unit mixed selectivity on the eight-word <code>-ate</code>/<code>-at</code> lexicon (6 seeds). <strong>A:</strong> Pairwise Pearson correlation matrix of condensed hidden states across 28 unique in-word prefixes (hierarchically clustered; tick color = minimal DFA state), showing block-diagonal modules aligned with minimal DFA states across words and lengths. <strong>B:</strong> PCA of condensed hidden states (PC1: 36.1%, PC2: 28.4%) colored by minimal DFA state, current character, word identity, position-from-beginning, and position-from-end, alongside pairwise within-category, between-category, and label-shuffled $L_2$ distances (bottom right; mean &#177; s.d. across 6 seeds). Minimal DFA state shows the tightest clustering, followed by current character and position-from-end, while word identity matches shuffled controls. <strong>C:</strong> Chance-corrected linear decoding from top-$k$ PCs (left) and random subsets of $k$ hidden units (center; mean &#177; s.d.; ★ = full $H = 50$ state; dashed horizontals = DFA-state oracle for each feature), alongside pooled single-unit SI densities ($\mathrm{SI} &gt; 0$, 6 seeds; right). DFA state, position-from-end, and character saturate within 3–5 PCs, while character, position-from-beginning, and word identity all exceed their DFA-state oracles across progressively broader subspaces amid overlapping single-unit mixed selectivity. (Exemplar single-unit traces appear in <strong>Supplementary Figure S1</strong>.)</figcaption>
+</figure>
+<hr />
+<h3>3.4 Words as topologically invariant trajectories anchored to boundary hubs</h3>
+<p>Having seen that individual prefix states cluster around minimal DFA states while multiplexing additional lexical features, we next asked how complete words unfold dynamically through this state space. Visualizing prefix states together with open-loop word trajectories across small mixed-length vocabularies (2–4 words, minimal DFA sizes 7–15) and two random initializations (<strong>Figure 6</strong>) provides a clear dynamical picture. Within the trained hidden state space, words correspond to <strong>directed cyclic trajectories</strong> radiating from and returning to a shared <strong>word-boundary accept hub</strong>. In the 3-word lexicon (<code>bat</code>, <code>pan</code>, <code>jar</code>; DFA = 8), all three words depart from distinct onset states (<code>b</code>, <code>p</code>, <code>j</code>), pass through aligned medial states (<code>ba</code>, <code>pa</code>, <code>ja</code>), and return to a common accept cluster (<code>bat</code>/<code>pan</code>/<code>jar</code>). In the 4-word variable-length lexicon (<code>bet</code>, <code>sake</code>, <code>gleam</code>, <code>cement</code>; DFA = 15), trajectories of lengths 3, 4, 5, and 6 form distinct loops that converge onto the same accept hub. Across independent random initializations (top vs. bottom rows), PCA axes rotate or reflect, while the transition topology of loops, branches, and hub convergence recurs consistently.</p>
+<figure>
+  <img src="figures/demo/fig_word_trajectories.jpg" alt="Prefix states and open-loop word trajectories across mixed vocabularies and seeds" loading="lazy" />
+  <figcaption><strong>Figure 6.</strong> Words as recurring dynamical loops. Prefix states and open-loop word trajectories projected into PCA space for mixed vocabularies of 2 words (<code>pet</code>, <code>mine</code>; DFA = 7), 3 words (<code>bat</code>, <code>pan</code>, <code>jar</code>; DFA = 8), and 4 words (<code>bet</code>, <code>sake</code>, <code>gleam</code>, <code>cement</code>; DFA = 15) across two independent training seeds (rows). Words trace directed trajectories anchored to a shared accept/boundary hub with conserved transition topology across seeds.</figcaption>
+</figure>
+<hr />
+<h3>3.5 Acquisition speed, neural dimensionality, and readout dynamics track minimal DFA complexity across 50 mixed lexicons</h3>
+<p>To test whether these representational patterns hold beyond a single handcrafted lexicon, we trained RNNs ($H = 100$, seed 1) on <strong>50 mixed-length English vocabularies</strong> (random draws of 1–25 words from balanced length-3/4/5/6 banks) spanning minimal DFA sizes from 4 to 49.</p>
+<p>Across this heterogeneous suite, acquisition dynamics, population dimensionality, state-packing geometry, and single-unit selectivity closely track minimal DFA state count (<strong>Figure 7</strong>):</p>
+<ul>
+  <li><strong>Acquisition speed (Figure 7A)</strong>: Validation cross-entropy and word-error curves stratify cleanly by minimal DFA size, and training iterations to reach ≤ 3% word error rise smoothly with minimal DFA state count ($\log_{10}\text{iterations}$ vs. DFA states: $R^2 = 0.92$, ranging from ~300 iterations at small DFAs to ~25,000 iterations at DFA ≈ 45–49).</li>
+  <li><strong>Manifold dimensionality and population decorrelation (Figure 7A–B)</strong>: Beyond showing that acquisition cost scales with minimal DFA size, <strong>Figure 7</strong> reveals a key representational mechanism for how the network stores larger state spaces. Closed-loop PCA variance spectra flatten progressively as DFA size increases (<strong>Figure 7A</strong>, right): small-DFA models concentrate 40–55% of trajectory variance into PC1 and saturate within 3–5 PCs, whereas larger-DFA models recruit 15–20+ dimensions. Corresponding 100-timestep hidden-state rasters (<strong>Figure 7B</strong>) show how this expansion is implemented at the population level: activity transitions from globally synchronous banded patterns at low complexity (DFA = 4, $\langle\lvert r\rvert\rangle = 0.37$) to denser, decorrelated unit dynamics at high complexity (DFA = 49, $\langle\lvert r\rvert\rangle = 0.21$). Storing a larger finite-state machine therefore drives the recurrent population to decorrelate individual unit time courses and expand into higher-dimensional subspaces.</li>
+  <li><strong>Near-orthogonal state packing and inverted single-unit selectivity (Figure 7C)</strong>: Comparing population cosine geometry against single-unit selectivity across the 50 vocabularies directly illuminates the geometric consequence of this dimensionality expansion. At the population level (<strong>Figure 7C</strong>, left two panels), within-label cosine similarity remains highest for <strong>minimal DFA state</strong> (≈ 0.70–0.85 across DFA 7–49), intermediate for current character (≈ 0.41) and position features (≈ 0.28–0.40), and near the label-shuffled baseline for <strong>word identity</strong> (≈ 0.00–0.10). Meanwhile, between-label cosine similarity increases from negative values (≈ −0.35, reflecting near-antipodal spacing of few states) toward near-orthogonality (≈ 0.05) as more DFA states pack into $\mathbb{R}^{100}$. Together with the flattening PC spectra and declining pairwise unit correlations (<strong>Figure 7A–B</strong>), this shift toward near-zero between-state cosine similarity shows that the network accommodates growing finite-state automata by decorrelating activity and organizing distinct predictive states into approximately orthogonal population subspaces—mirroring the orthogonalized state-machine geometry recently observed in hippocampal CA1 (Sun et al., 2025). At the single-unit level (<strong>Figure 7C</strong>, right two panels; DFA ≥ 10), the feature ranking flips: <strong>DFA state exhibits the lowest mean single-unit peak-vs-rest SI (≈ 0.34, flat across DFA)</strong>—below character (≈ 0.37), word identity, and position (≈ 0.44). This pattern reflects distributed combinatorial coding, in which individual units participate across multiple DFA states; meanwhile, per-run mean single-unit word selectivity shows a downward trend as DFA size increases (≈ 0.42 → 0.37).</li>
+</ul>
+<p>Because random draws from the 80-word bank allow word count and alphabet size to co-vary with minimal DFA size, these scaling trends establish minimal DFA count as a parsimonious summary axis across mixed vocabularies; isolating the independent causal contribution of DFA state count from word count and alphabet size remains a target for matched-count and fixed-alphabet controls (Section 4.4).</p>
+<figure>
+  <img src="figures/compare/fig_mixed_scaling_and_geom_3x4.jpg" alt="Scaling of acquisition curves, dimensionality, activation rasters, cosine geometry, and unit selectivity across 50 mixed vocabularies" loading="lazy" />
+  <figcaption><strong>Figure 7.</strong> Acquisition scaling, dimensionality expansion via unit decorrelation, orthogonal state packing, and single-unit selectivity across 50 mixed-length English vocabularies ($H = 100$, seed 1). <strong>A:</strong> Validation cross-entropy learning curves, word-error learning curves (dashed line = 3% criterion), $\log_{10}$ training iterations to 3% word error versus minimal DFA size ($R^2 = 0.92$), and closed-loop PC variance spectra colored by DFA size. <strong>B:</strong> Representative 100-timestep hidden-state activation rasters (units hierarchically clustered per panel) from DFA = 4 to DFA = 49, showing progressive unit decorrelation ($\langle\lvert r\rvert\rangle$: 0.37 → 0.21). <strong>C:</strong> Within-label and between-label cosine similarity of condensed hidden states (open circles / dashed curves = label-shuffled controls), pooled single-unit SI densities ($\text{DFA} \ge 10$), and per-run mean SI versus minimal DFA size ($\text{DFA} \ge 10$). Minimal DFA state maintains the highest population coherence as between-state geometry shifts from antipodal to near-orthogonal packing, while combinatorial coding produces the lowest single-unit peak selectivity for DFA and a downward trend in single-unit word selectivity.</figcaption>
+</figure>
+<p>Stratifying linear readouts across low-to-mid complexity (DFA 4–29, $n = 25$) and high complexity (DFA 29–49, $n = 25$; <strong>Figure 8A</strong>) confirms that the multiplexed representation observed on the eight-word lexicon (<strong>Figure 5C</strong>) generalizes across the 50 vocabularies. In both bins, <strong>minimal DFA state</strong> is the fastest-saturating, lowest-dimensional linear readout, and position-from-end saturates right at its declining DFA oracle (≈ 0.95 → 0.85, which sits below 1.0 whenever a branching prefix precedes completions of different remaining lengths and thus forms a causal ceiling for online decoding). Simultaneously, current character, position-from-beginning, and word identity all rise well above their respective DFA-state oracles as more dimensions are included—with character and onset position surpassing their oracles within ~5–10 PCs, and <strong>word identity</strong> staying low across the first 4–6 PCs before climbing above its oracle over ~15–20 PCs.</p>
+<p>Tracking readouts over early normalized training progress (0.00–0.21, during which word error falls from ~1.0 to ~0.08–0.20; <strong>Figure 8B</strong>) reveals distinct <strong>learning timescales across subspaces</strong>. Within the dominant <strong>3-PC subspace</strong>, DFA state, position, and character rise quickly as word error drops, whereas <strong>word identity stays flat below its DFA-state oracle</strong> (~0.05–0.10) throughout this early acquisition window. Within the <strong>15-PC subspace</strong>, character and position-from-beginning rapidly surpass their DFA-state oracles alongside DFA state, while word identity climbs more gradually above its oracle and plateaus near ~0.50 in high-DFA lexicons.</p>
+<figure>
+  <img src="figures/compare/fig_mixed_decoding_side_by_side.jpg" alt="Linear readouts by DFA bin across dimensions and over learning progress" loading="lazy" />
+  <figcaption><strong>Figure 8.</strong> Multiplexed linear readout scaling and early learning-stage trajectories across 50 mixed vocabularies binned by minimal DFA size (DFA 4–29 vs. DFA 29–49; dashed colored lines = mean DFA-state oracle). <strong>A (left):</strong> Final chance-corrected readout accuracy versus top-$k$ PCs (upper row) and random subsets of $k$ neurons (lower row). <strong>B (right):</strong> Readout trajectories over early normalized training progress (0.00–0.21) using 3 PCs (upper row) versus 15 PCs (lower row), alongside word error (dashed grey). Position-from-end saturates at its DFA-state oracle, whereas character, position-from-beginning, and word identity all exceed their oracles at progressively higher dimensionalities and distinct learning rates.</figcaption>
+</figure>
+<p>Exploratory analyses of how learned input ($W_{xh}$) and recurrent ($W_{hh}$) weight matrices, synaptic norms, and directed-graph motifs co-vary with minimal DFA size across these 50 vocabularies are presented in <strong>Supplementary Section S2</strong> (<strong>Supplementary Figures S2–S3</strong>).</p>
+<hr />
+<h2>4. General Discussion</h2>
+<h3>4.1 Positioning predictive equivalence states alongside transition and chunking accounts</h3>
+<p>Cognitive theories of statistical learning have frequently contrasted <strong>local transitional-probability tracking</strong> (Saffran et al., 1996; Aslin et al., 1998) with <strong>explicit word-chunk or Bayesian lexicon extraction</strong> (Perruchet &amp; Vinter, 1998; Goldwater et al., 2009; Frank et al., 2010; French et al., 2011). The <strong>predictive-automaton framework</strong> outlined here proposes an alternative representational architecture grounded in online next-token prediction: the states of the vocabulary’s <strong>minimal deterministic finite automaton (minimal DFA)</strong> form the dominant low-dimensional backbone of a multiplexed population code.</p>
+<p>This perspective accounts for key phenomena emphasized by both existing traditions while making distinct empirical predictions. Boundary-locked drops in transitional probability (<strong>Figure 3B</strong>) arise directly at minimal-DFA accept states without a dedicated TP-threshold mechanism. At the same time, the network generates valid variable-length, overlapping words (<strong>Figure 3A</strong>) while supporting a <strong>multiplexed representation</strong> across subspaces: minimal DFA states and countdown position-from-end organize the dominant low-dimensional geometry (<strong>Figures 4–5B</strong>), words unfold as directed loops returning to a shared boundary hub (<strong>Figure 6</strong>), and multiple additional lexical variables—current character, onset-referenced position, and word identity—coexist simultaneously in the population above the DFA-state oracle (<strong>Figures 5C, 8</strong>), emerging at distinct dimensionalities and learning stages. A single predictive recurrent representation can thus carry both the minimal predictive state needed for online anticipation and richer lexical and positional information accessible to downstream readouts.</p>
+<h3>4.2 Biological recurrence, orthogonalized state machines, and sequence theory</h3>
+<p>A major motivation for grounding statistical learning in recurrent neural networks is biological: cortical and hippocampal microcircuits are densely recurrent dynamical systems that compute over time by evolving internal population states in response to incoming sensory streams (Buonomano &amp; Maass, 2009; Sussillo &amp; Barak, 2013; Mante et al., 2013; Barak, 2017; Vyas et al., 2020). Our findings connect directly to recent in vivo evidence from the hippocampus showing that learning structured sequential tasks drives neural populations to decorrelate and form an <strong>orthogonalized state machine</strong>—a biological finite-state automaton in which distinct latent states occupy nearly orthogonal subspaces (Sun et al., 2025).</p>
+<p>In our next-character RNNs, expanding the lexicon’s minimal DFA state count produces a closely related geometric mechanism: unit time courses progressively decorrelate ($\langle\lvert r\rvert\rangle$: 0.37 → 0.21), closed-loop population dimensionality expands across more principal components (<strong>Figure 7A–B</strong>), and between-state cosine similarity moves toward zero (<strong>Figure 7C</strong>). This dimensionality expansion via decorrelation is an important computational result in its own right: it illustrates how a continuous recurrent circuit stores a growing finite-state machine while minimizing interference among distinct predictive contexts. At the same time, an informative distinction emerges at the single-unit level. Whereas hippocampal CA1 in Sun et al. (2025) developed sparse single-neuron &quot;state cells&quot; captured by Hebbian and clone-structured models, our dense $\tanh$ RNNs trained with BPTT achieve population-level near-orthogonality through <strong>distributed mixed selectivity</strong> (yielding low single-unit peak-vs-rest SI for DFA despite high population coherence; <strong>Figure 7C</strong>). Comparing whether biological circuits rely on sparse state cells in hippocampus versus distributed mixed-selectivity state machines in neocortex—and how learning rules (Hebbian vs. error-driven) shape that trade-off—is a compelling open question for cognitive neuroscience.</p>
+<p>More broadly, our framework builds directly on <strong>Cleeremans, Servan-Schreiber, and McClelland (1989)</strong>, who established that simple recurrent networks trained on next-symbol prediction internalize finite-state automaton states, and <strong>Elman (1990)</strong>, who showed that next-character prediction errors peak at word boundaries—together with formal predictive-state theory ($\varepsilon$-machines and predictive state representations; Crutchfield &amp; Young, 1989; Littman et al., 2001) and recent mechanistic analyses of belief-state and automaton geometry in Transformers (Liu et al., 2023; Shai et al., 2024).</p>
+<p>While Cleeremans et al. (1989) demonstrated finite-state representation in SRNs prior to the statistical-learning paradigm of Saffran et al. (1996) and outside the debate between transitional probabilities and lexical chunking, applying that automaton principle directly to unsupervised word segmentation yields a concrete, testable theory of statistical learning. Building on this foundation, our analyses (1) quantitatively evaluate minimal-DFA geometry alongside competing lexical codes (word identity, position-from-beginning, position-from-end, and current character) in overlapping variable-length lexicons, showing that minimal DFA anchors the dominant low-dimensional manifold while multiple lexical variables coexist across broader subspaces; (2) introduce the <strong>DFA-state oracle</strong> to separate features inherited from automaton state from features multiplexed beyond it, revealing distinct subspace dimensionalities, early learning timescales, and an inverted population-versus-single-unit selectivity ranking; and (3) characterize complexity scaling across <strong>50 heterogeneous mixed-length English vocabularies</strong> ($H = 100$, DFA sizes 4–49), identifying dimensionality expansion via unit decorrelation and near-orthogonal state packing (with exploratory weight-matrix and recurrent-motif analyses reported in <strong>Supplementary Section S2</strong>).</p>
+<h3>4.3 Testable predictions for behavioral experiments and cognitive neuroscience</h3>
+<p>The trained RNN serves here as a minimal computational model and hypothesis generator, yielding four concrete predictions for empirical studies of statistical learning:</p>
+<ol>
+  <li><strong>Behavioral minimal-DFA complexity prediction</strong>: Artificial-language experiments typically manipulate word count, word length, or pairwise TP contrast. Our framework predicts that when lexicon size and word-length distribution are matched—as in Vocabulary A (<code>bat, bake, bank</code>, DFA = 6) versus Vocabulary B (<code>hat, hate, late</code>, DFA = 8; <strong>Figure 1</strong>)—<strong>minimal DFA state count</strong> should predict human acquisition difficulty and segmentation performance better than word count or word length alone.</li>
+  <li><strong>Prospective cross-word convergence, dimensionality expansion, and decorrelation in neural activity</strong>: In MEG, ECoG, fMRI, or large-scale electrophysiological statistical-learning studies using overlapping variable-length artificial languages (auditory analogues of the <code>-ate</code>/<code>-at</code> lexicon), representational similarity analysis (RSA) should reveal stronger clustering by <strong>predictive equivalence state</strong> and <strong>position-from-end</strong> than by word identity or position-from-beginning—converging with empirical evidence for predictive sequence representations across human auditory cortex and hippocampus (Schapiro et al., 2013, 2017; Batterink &amp; Paller, 2017; Henin et al., 2021; Heilbron et al., 2022; Gwilliams et al., 2022). Moreover, comparing exposure to lexicons with larger versus smaller minimal DFAs should produce measurable <strong>population decorrelation, higher neural dimensionality, and increasingly orthogonal state geometry</strong> (<strong>Figure 7</strong>), extending the hippocampal orthogonalized state-machine findings of Sun et al. (2025) to unsupervised statistical word segmentation.</li>
+  <li><strong>Multiplexed subspace and learning-stage dissociation</strong>: Across early exposure, neural decodability of predictive state, boundary countdown, current element, and onset position should rise rapidly alongside behavioral acquisition in low-to-moderate dimensional subspaces, while word-identity decoding should emerge more gradually and reside primarily in higher-order, lower-variance dimensions above the predictive-state oracle (<strong>Figure 8B</strong>).</li>
+  <li><strong>Separating multiplexed features with the Predictive-State Oracle</strong>: Individual units in a predictive-automaton RNN exhibit clear single-unit tuning for word onset, countdown position, and word-averaged activity (<strong>Supplementary Figure S1</strong>), and mean single-unit peak selectivity ranks DFA lowest even though DFA dominates population cosine similarity (<strong>Figure 7C</strong>). Comparing linear decoding against a <strong>predictive-state (DFA) oracle</strong> offers a practical benchmark for systems neuroscience: it separates features genuinely multiplexed in the population beyond automaton state (such as character, onset position, and high-dimensional word identity in <strong>Figures 5C and 8</strong>) from features inherited solely as statistical correlates of optimal prediction (such as position-from-end, which tracks its DFA oracle closely).</li>
+</ol>
+<h3>4.4 Limitations and future directions</h3>
+<p>Several simplifications define the scope of this work and point to concrete follow-up studies. First, our streams use discrete, noiseless one-hot characters with uniform word frequencies, omitting acoustic variability, coarticulation, prosody, and Zipfian word-frequency distributions; extending the framework to noisy continuous inputs and stochastic grammars naturally generalizes minimal DFAs to continuous belief-state ($\varepsilon$-machine) manifolds. Second, our focus here is on characterizing representational geometry, multiplexed decoding, and dimensionality scaling in next-character RNNs; direct head-to-head quantitative evaluations against PARSER, TRACX, and Bayesian segmentation models across classic behavioral probes (e.g., Saffran et al., 1996; Aslin et al., 1998; Frank et al., 2010) remain an essential next step. Third, single-layer vanilla RNNs trained via BPTT are abstractions that omit cortical constraints such as Dale’s law (segregated excitatory and inhibitory populations) and local synaptic plasticity; evaluating E/I-constrained RNNs and alternative sequence architectures (such as Transformers) will clarify which predictions stem generally from next-token prediction and which depend on recurrent dynamics. Fourth, in our 50-vocabulary sweep, word count and alphabet size co-vary with minimal DFA size; dedicated fixed-alphabet controls and matched-word-count comparisons (as well as multi-seed and dropout ablations for the exploratory weight analyses in <strong>Supplementary Section S2</strong>) are needed to isolate causal contributions.</p>
+<p>Overall, framing statistical learning through minimal predictive-equivalence states connects a single unsupervised objective—online next-token prediction—to emergent boundary uncertainty, a multiplexed representation anchored by minimal DFA geometry, and dimensionality expansion through unit decorrelation and near-orthogonal state packing, offering a coherent set of hypotheses for behavioral and neurophysiological tests.</p>
+<hr />
+<h2>References</h2>
+<div class="references">
+<p>Aslin, R. N., Saffran, J. R., &amp; Newport, E. L. (1998). Computation of conditional probability statistics by 8-month-old infants. <em>Psychological Science</em>, 9(4), 321–324.</p>
+<p>Barak, O. (2017). Recurrent neural networks as versatile tools of neuroscience research. <em>Current Opinion in Neurobiology</em>, 46, 1–6.</p>
+<p>Batterink, L. J., &amp; Paller, K. A. (2017). Online neural monitoring of statistical learning. <em>Cortex</em>, 90, 31–45.</p>
+<p>Batterink, L. J., Paller, K. A., &amp; Reber, P. J. (2019). Understanding the neural bases of implicit and statistical learning. <em>Topics in Cognitive Science</em>, 11(3), 482–503.</p>
+<p>Brunel, N. (2016). Is cortical connectivity optimized for storing information? <em>Nature Neuroscience</em>, 19(5), 749–755.</p>
+<p>Buonomano, D. V., &amp; Maass, W. (2009). State-dependent computations: Spatiotemporal processing in cortical networks. <em>Nature Reviews Neuroscience</em>, 10(2), 113–125.</p>
+<p>Clark, A. (2013). Whatever next? Predictive brains, situated agents, and the future of cognitive science. <em>Behavioral and Brain Sciences</em>, 36(3), 181–204.</p>
+<p>Cleeremans, A., Servan-Schreiber, D., &amp; McClelland, J. L. (1989). Finite state automata and simple recurrent networks. <em>Neural Computation</em>, 1(3), 372–381.</p>
+<p>Crutchfield, J. P., &amp; Young, K. (1989). Inferring statistical complexity. <em>Physical Review Letters</em>, 63(2), 105–108.</p>
+<p>Elman, J. L. (1990). Finding structure in time. <em>Cognitive Science</em>, 14(2), 179–211.</p>
+<p>Frank, M. C., Goldwater, S., Griffiths, T. L., &amp; Tenenbaum, J. B. (2010). Modeling human performance in statistical word segmentation. <em>Cognition</em>, 117(2), 107–125.</p>
+<p>French, R. M., Addyman, C., &amp; Mareschal, D. (2011). TRACX: A recognition-based connectionist framework for sequence segmentation and chunk extraction. <em>Psychological Review</em>, 118(4), 614–636.</p>
+<p>Friston, K. (2005). A theory of cortical responses. <em>Philosophical Transactions of the Royal Society B</em>, 360(1456), 815–836.</p>
+<p>Goldwater, S., Griffiths, T. L., &amp; Johnson, M. (2009). A Bayesian framework for word segmentation: Exploring the effects of context. <em>Cognition</em>, 112(1), 21–54.</p>
+<p>Gwilliams, L., King, J.-R., Marantz, A., &amp; Poeppel, D. (2022). Neural dynamics of phoneme sequences reveal position-invariant code for content and order. <em>Nature Communications</em>, 13, 6606.</p>
+<p>Heilbron, M., Armeni, K., Schoffelen, J.-M., Hagoort, P., &amp; de Lange, F. P. (2022). A hierarchy of linguistic predictions during natural language comprehension. <em>Proceedings of the National Academy of Sciences</em>, 119(32), e2201968119.</p>
+<p>Henin, S., Turk-Browne, N. B., Friedman, D., Liu, A., Dugan, P., Flinker, A., Doyle, W., Devinsky, O., &amp; Melloni, L. (2021). Learning hierarchical sequence representations across human cortex and hippocampus. <em>Science Advances</em>, 7(8), eabc4530.</p>
+<p>Littman, M. L., Sutton, R. S., &amp; Singh, S. (2001). Predictive representations of state. <em>Advances in Neural Information Processing Systems</em>, 14.</p>
+<p>Liu, B., Ash, J. T., Goel, S., Krishnamurthy, A., &amp; Zhang, C. (2023). Transformers learn shortcuts to automata. <em>International Conference on Learning Representations (ICLR)</em>.</p>
+<p>Mante, V., Sussillo, D., Shenoy, K. V., &amp; Newsome, W. T. (2013). Context-dependent computation by recurrent dynamics in prefrontal cortex. <em>Nature</em>, 503(7474), 78–84.</p>
+<p>Marr, D. (1982). <em>Vision: A computational investigation into the human representation and processing of visual information</em>. W. H. Freeman.</p>
+<p>Pelucchi, B., Hay, J. F., &amp; Saffran, J. R. (2009). Statistical learning in a natural language by 8-month-old infants. <em>Child Development</em>, 80(3), 674–685.</p>
+<p>Perin, R., Berger, T. K., &amp; Markram, H. (2011). A synaptic organizing principle for cortical neuronal groups. <em>Proceedings of the National Academy of Sciences</em>, 108(13), 5419–5424.</p>
+<p>Perruchet, P., &amp; Vinter, A. (1998). PARSER: A model for word segmentation. <em>Journal of Memory and Language</em>, 39(2), 246–263.</p>
+<p>Rao, R. P., &amp; Ballard, D. H. (1999). Predictive coding in the visual cortex: A functional interpretation of some extra-classical receptive-field effects. <em>Nature Neuroscience</em>, 2(1), 79–87.</p>
+<p>Reimann, M. W., Nolte, M., Scolamiero, M., Turner, K., Perin, R., Chindemi, G., Dłotko, P., Levi, R., Hess, K., &amp; Markram, H. (2017). Cliques of neurons bound into cavities provide a missing link between structure and function. <em>Frontiers in Computational Neuroscience</em>, 11, 48.</p>
+<p>Saffran, J. R., Aslin, R. N., &amp; Newport, E. L. (1996). Statistical learning by 8-month-old infants. <em>Science</em>, 274(5294), 1926–1928.</p>
+<p>Schapiro, A. C., Rogers, T. T., Cordova, N. I., Turk-Browne, N. B., &amp; Botvinick, M. M. (2013). Neural representations of events arise from temporal community structure. <em>Nature Neuroscience</em>, 16(4), 486–492.</p>
+<p>Schapiro, A. C., Turk-Browne, N. B., Botvinick, M. M., &amp; Norman, K. A. (2017). Complementary learning systems within the hippocampus: A neural network modelling approach to reconciling episodic memory with statistical learning. <em>Philosophical Transactions of the Royal Society B</em>, 372(1711), 20160049.</p>
+<p>Shai, A. S., Marzen, S. E., Teixeira, L., Oldenziel, A. G., &amp; Riechers, P. M. (2024). Transformers represent belief state geometry in their residual stream. <em>Advances in Neural Information Processing Systems</em>, 37.</p>
+<p>Song, S., Sj&#246;str&#246;m, P. J., Reigl, M., Nelson, S., &amp; Chklovskii, D. B. (2005). Highly nonrandom features of synaptic connectivity in local cortical circuits. <em>PLOS Biology</em>, 3(3), e68.</p>
+<p>Sun, W., Winnubst, J., Natrajan, M., Lai, C., Kajikawa, K., Bast, A., Michaelos, M., Gattoni, R., Stringer, C., Flickinger, D., Fitzgerald, J. E., &amp; Spruston, N. (2025). Learning produces an orthogonalized state machine in the hippocampus. <em>Nature</em>, 640(8057), 165–175.</p>
+<p>Sussillo, D., &amp; Barak, O. (2013). Opening the black box: Low-dimensional dynamics in high-dimensional recurrent neural networks. <em>Neural Computation</em>, 25(3), 626–649.</p>
+<p>Thiessen, E. D., Kronstein, A. T., &amp; Hufnagle, D. G. (2013). The extraction and integration framework: A two-process account of statistical learning. <em>Psychological Bulletin</em>, 139(4), 792–814.</p>
+<p>Toro, J. M., &amp; Trobal&#243;n, J. B. (2005). Statistical computations over a speech stream in a rodent. <em>Perception &amp; Psychophysics</em>, 67(5), 867–875.</p>
+<p>Vyas, S., Golub, M. D., Sussillo, D., &amp; Shenoy, K. V. (2020). Computation through neural population dynamics. <em>Annual Review of Neuroscience</em>, 43, 249–275.</p>
+</div>
+<hr />
+<h2>Supplementary Material</h2>
+<h3>S1. Exemplar single-unit selectivity</h3>
+<figure>
+  <img src="figures/demo/fig_example_units.jpg" alt="Exemplar selective hidden units for each lexical feature" loading="lazy" />
+  <figcaption><strong>Supplementary Figure S1.</strong> Top exemplar hidden units for each lexical feature on a shared corpus window of the eight-word <code>-ate</code>/<code>-at</code> lexicon (left: activation lollipop traces colored by feature category; right: category means &#177; s.d.). Individual units exhibit clear tuning for word onset (<code>h39</code>), countdown position (<code>h32</code>), and word-averaged activity (<code>h6</code>).</figcaption>
+</figure>
+<hr />
+<h3>S2. Exploratory synaptic weight and recurrent digraph-motif analyses</h3>
+<h4>Methods</h4>
+<p>To explore how learned connectivity co-varies with lexical complexity across the 50 mixed vocabularies ($H = 100$, seed 1, dropout $p = 0.25$), we measured Frobenius norms ($\lVert W_{xh}\rVert_F$, $\lVert W_{hh}\rVert_F$, $\lVert W_{\text{out}}\rVert_F$), the input-to-recurrent ratio ($\lVert W_{xh}\rVert_F / \lVert W_{hh}\rVert_F$), per-unit mean input-drive fraction,</p>
+<div class="math-block">$$
+\text{input-drive fraction}_i = \frac{\overline{\lvert W_{xh}\rvert}_i}{\overline{\lvert W_{xh}\rvert}_i + \overline{\lvert W_{hh}\rvert}_i}
+$$</div>
+<p>averaged across hidden units $i$, and $W_{xh}$ <strong>top-1 letter mass</strong> (the mean across units of $\max_j \lvert W_{xh,ij}\rvert / \sum_{j&#39;} \lvert W_{xh,ij&#39;}\rvert$). Recurrent digraph metrics were computed on off-diagonal $\lvert W_{hh}\rvert$ under two thresholds: (i) a <strong>mean threshold</strong> ($\lvert W_{hh,ij}\rvert \ge \mathrm{mean}(\lvert W_{hh}\rvert)$) for edge density and undirected mean shortest path length, and (ii) a <strong>density-matched quantile threshold</strong> (top 25% strongest edges, $q = 0.75$) for asymmetric versus mutual dyads and feedforward ($i \to j \to k, i \to k$) versus cyclic ($i \to j \to k \to i$) 3-node motifs. Complexity trends were fitted by choosing the best-fitting monotonic curve (linear, sigmoid, exponential-asymptote, or hyperbola) by adjusted $R^2$.</p>
+<h4>Observations</h4>
+<p>Relative to random initialization, trained weight matrices display <strong>letter-columnar structure</strong> in $W_{xh}$ and <strong>locally clumped blocks</strong> in $W_{hh}$ (<strong>Supplementary Figure S2A</strong>), most visible in small-DFA networks (e.g., DFA = 8, 9) and finer-grained at larger DFA sizes (DFA = 13 and above). Across all 50 lexicons, signed weight densities shift in opposite directions across the two pathways (<strong>Supplementary Figure S2B</strong>): larger minimal DFAs are associated with broader $W_{xh}$ distributions and narrower $W_{hh}$ distributions concentrated around zero.</p>
+<figure>
+  <img src="figures/main/fig_weight_matrices_labeled.jpg" alt="Clustered weight matrices and signed weight distributions across DFA size" loading="lazy" />
+  <figcaption><strong>Supplementary Figure S2.</strong> Input ($W_{xh}$) and recurrent ($W_{hh}$) weight matrices and signed weight densities across minimal DFA size ($H = 100$, seed 1). <strong>A:</strong> Hierarchically clustered $W_{xh}$ (top) and $W_{hh}$ (bottom) at random initialization versus trained lexicons of DFA sizes 8 (3 words), 9 (2 words), and 13 (5 words) on a shared signed-symmetric log color scale. <strong>B:</strong> Signed weight density curves across all 50 mixed vocabularies colored by DFA size; larger DFAs show broader $W_{xh}$ densities and sharper $W_{hh}$ densities around zero.</figcaption>
+</figure>
+<p>Across 12 quantitative synaptic and directed-graph metrics plotted against minimal DFA size (<strong>Supplementary Figure S3</strong>):</p>
+<ul>
+  <li><strong>Synaptic norms and input–recurrent ratio (Supplementary Figure S3A)</strong>: Input norm $\lVert W_{xh}\rVert_F$ ($R^2 = 0.91$, ≈ 10 → 27) and readout norm $\lVert W_{\text{out}}\rVert_F$ ($R^2 = 0.91$, ≈ 3 → 9) rise with DFA size, whereas recurrent norm $\lVert W_{hh}\rVert_F$ drops from small automata (≈ 18–23) to a plateau near ≈ 8 above DFA ≈ 15 ($R^2 = 0.77$), producing a steep rise in the <strong>input-to-recurrent ratio</strong> $\lVert W_{xh}\rVert_F / \lVert W_{hh}\rVert_F$ (≈ 0.4 → 3.3, $R^2 = 0.95$).</li>
+  <li><strong>Input drive, input-tuning breadth, and global graph sparsity (Supplementary Figure S3B)</strong>: Mean per-unit <strong>input-drive fraction</strong> rises from ≈ 0.55 to ≈ 0.89 ($R^2 = 0.94$), while $W_{xh}$ <strong>top-1 letter mass</strong> declines from ≈ 0.54 to ≈ 0.12 ($R^2 = 0.96$), indicating a shift from narrow single-character input weights toward broader mixed-character input profiles. On the mean-thresholded strong-$\lvert W_{hh}\rvert$ digraph, global <strong>edge density declines</strong> (≈ 0.43 → 0.39, $R^2 = 0.76$) alongside a modest reduction in undirected <strong>mean shortest path length</strong> (≈ 1.575 → 1.545, $R^2 = 0.66$).</li>
+  <li><strong>Recurrent dyad and triad motifs (Supplementary Figure S3C)</strong>: Controlling for edge density ($q = 0.75$ threshold), recurrent connectivity shows higher proportions of <strong>asymmetric (unidirectional) dyads</strong> (≈ 0.845 → 0.90, $R^2 = 0.66$) alongside lower proportions of <strong>mutual (reciprocal) dyads</strong> (≈ 0.155 → 0.10, $R^2 = 0.66$), while <strong>feedforward triples</strong> ($i \to j \to k, i \to k$) rise from ≈ 0.08 to ≈ 0.14 ($R^2 = 0.78$) and <strong>3-node directed cycles</strong> ($i \to j \to k \to i$) decline from ≈ 0.066 to ≈ 0.041 ($R^2 = 0.81$).</li>
+</ul>
+<p>If these trends generalize to biologically constrained circuits, they offer an exploratory functional link between environmental sequential complexity and non-random microcircuit motif enrichment reported in mammalian cortical connectomes (Song et al., 2005; Perin, Berger, &amp; Markram, 2011; Brunel, 2016; Reimann et al., 2017). Because this sweep evaluates a single random seed under fixed hidden-state dropout ($p = 0.25$) and co-varying alphabet size, multi-seed replication and dropout/regularization ablations will be required to separate complexity-driven remodeling from regularization or alphabet effects.</p>
+<figure>
+  <img src="figures/main/fig_weight_motifs_3x4.jpg" alt="Quantitative scaling of weight norms, graph structure, dyad motifs, and triad motifs vs minimal DFA size" loading="lazy" />
+  <figcaption><strong>Supplementary Figure S3.</strong> Exploratory scaling of synaptic norms, input drive, and recurrent digraph structure with minimal DFA size (50 mixed vocabularies, $H = 100$, seed 1; point color = number of words; black curves = best-fitting monotonic trends with $R^2$ inset). <strong>A (Synaptic norms):</strong> $\lVert W_{xh}\rVert_F$, $\lVert W_{hh}\rVert_F$, $\lVert W_{\text{out}}\rVert_F$, and $\lVert W_{xh}\rVert_F / \lVert W_{hh}\rVert_F$. <strong>B (Input drive &amp; recurrent graph structure):</strong> per-unit mean input-drive fraction, $W_{xh}$ top-1 letter mass, mean-thresholded digraph density, and mean shortest path length. <strong>C (Recurrent dyad &amp; triad motifs, $q = 0.75$):</strong> asymmetric dyad, mutual dyad, feedforward triple, and 3-node cycle rates. Larger minimal DFAs co-occur with stronger distributed input drive and higher rates of asymmetric dyads and feedforward triples alongside fewer reciprocal cycles.</figcaption>
+</figure>
+
+  </main>
+</body>
+</html>

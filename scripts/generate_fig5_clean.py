@@ -9,6 +9,8 @@ Fixes:
 
 from __future__ import annotations
 
+from collections import Counter
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -28,7 +30,7 @@ from scipy.stats import gaussian_kde
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v2.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v3.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -234,9 +236,59 @@ def fit_smooth_curve(x, y, kind="poly2"):
     return xs, np.polyval(coef, xs), r2
 
 
+def closed_loop_word_entropy_norm(npz, words, n_chars=12000, burn=200, seed=123):
+    if len(words) < 2:
+        return np.nan
+    Wxh = npz["weights_input_to_hidden"]
+    Whh = npz["weights_hidden_to_hidden"]
+    Why = npz["weights_hidden_to_output"]
+    bh = npz["bias_hidden"].reshape(-1)
+    by = npz["bias_output"].reshape(-1)
+    chars = [str(c) for c in npz["chars"]]
+    V, H = Wxh.shape[1], Whh.shape[0]
+    rng = np.random.default_rng(seed)
+    h = np.zeros(H, dtype=float)
+    idx = int(rng.integers(0, V))
+    out_chars = []
+    for t in range(n_chars + burn):
+        h = np.tanh(Wxh[:, idx] + Whh @ h + bh)
+        logits = Why @ h + by
+        logits -= logits.max()
+        p = np.exp(logits)
+        p /= p.sum()
+        idx = int(rng.choice(V, p=p))
+        if t >= burn:
+            out_chars.append(chars[idx])
+    stream = "".join(out_chars)
+    sorted_words = sorted(words, key=len, reverse=True)
+    counts = Counter()
+    i = 0
+    while i < len(stream):
+        matched = None
+        for w in sorted_words:
+            if stream.startswith(w, i):
+                matched = w
+                break
+        if matched is not None:
+            counts[matched] += 1
+            i += len(matched)
+        else:
+            i += 1
+    total = sum(counts.values())
+    if total == 0:
+        return np.nan
+    probs = np.array([counts[w] / total for w in words], dtype=float)
+    nz = probs[probs > 0]
+    h_bits = -float(np.sum(nz * np.log2(nz)))
+    return h_bits / np.log2(len(words))
+
+
 def main():
     runs = list(vmd.iter_runs())
     ensure_checkpoints(runs)
+
+    ent_cache_path = SCRATCH / "word_entropy_norm_cache.json"
+    ent_cache = json.loads(ent_cache_path.read_text(encoding="utf-8")) if ent_cache_path.exists() else {}
 
     records = []
     for r in runs:
@@ -246,6 +298,11 @@ def main():
         cond_h, cond_labels = condense_by_prefix(hs, labels)
         within_cos, between_cos = within_between_cosine(cond_h, cond_labels)
         si_units = compute_unit_si(cond_h, cond_labels)
+
+        if rid not in ent_cache:
+            val = closed_loop_word_entropy_norm(npz, r["words"])
+            ent_cache[rid] = None if not np.isfinite(val) else float(val)
+        h_norm = np.nan if ent_cache[rid] is None else float(ent_cache[rid])
 
         # Closed-loop PC spectrum
         cl_h = closed_loop_rollout(npz, n_steps=600, burn=100, seed=7)
@@ -274,7 +331,10 @@ def main():
             "between_cos": between_cos,
             "si_units": si_units,
             "raster_h": hs[:100],
+            "h_norm": h_norm,
         })
+
+    ent_cache_path.write_text(json.dumps(ent_cache, indent=2), encoding="utf-8")
 
     records.sort(key=lambda d: (d["dfa"], d["rid"]))
     dfas = np.array([d["dfa"] for d in records], dtype=float)
@@ -336,7 +396,7 @@ def main():
     axB.grid(True, alpha=0.25)
     add_panel_letter(axB, "B")
 
-    # Panel C: word-error learning
+    # Panel C: word-error learning + inset of generated word uniformity (H / log2 |V|)
     axC = fig.add_subplot(gs_top[0, 2])
     for d in records:
         axC.plot(d["iters"], d["we"], color=cmap(norm(d["dfa"])), lw=1.15, alpha=0.82)
@@ -349,6 +409,27 @@ def main():
     axC.set_ylim(-0.02, 1.04)
     axC.grid(True, alpha=0.25)
     add_panel_letter(axC, "C")
+
+    # Crisp inset in open upper-right space of Panel C: normalized word entropy vs DFA states
+    axC_in = axC.inset_axes([0.38, 0.42, 0.57, 0.50])
+    h_arr = np.array([d["h_norm"] for d in records], dtype=float)
+    m_h = np.isfinite(h_arr)
+    axC_in.scatter(
+        dfas[m_h], h_arr[m_h],
+        c=dfas[m_h], cmap=cmap, norm=norm, s=16, alpha=0.90,
+        edgecolors="#333333", linewidths=0.3, zorder=3,
+    )
+    axC_in.axhline(1.0, color="#D55E00", ls="--", lw=1.0, zorder=2)
+    med_h = float(np.median(h_arr[m_h]))
+    axC_in.set_title(f"word uniformity (med={med_h:.3f})", fontsize=8.0, pad=2.5)
+    axC_in.set_xlabel("DFA states", fontsize=7.5, labelpad=1.5)
+    axC_in.set_ylabel("$H / \\log_2 |\\mathcal{V}|$", fontsize=7.8, labelpad=1.5)
+    axC_in.set_xlim(4, 52)
+    axC_in.set_ylim(0.84, 1.02)
+    axC_in.set_yticks([0.85, 0.90, 0.95, 1.00])
+    axC_in.tick_params(labelsize=7.2, pad=1.5)
+    axC_in.grid(True, alpha=0.22)
+    axC_in.set_facecolor("#FAFAFA")
 
     # Panel D: closed-loop PC spectra + dedicated right colorbar
     axD = fig.add_subplot(gs_top[0, 3])

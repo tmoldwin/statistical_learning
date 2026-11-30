@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_insets.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_insets_v2.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
@@ -417,8 +417,19 @@ def main() -> None:
 
             bx_pad = 0.12 * (x_max - x_min + 1e-6)
             by_pad = 0.12 * (y_max - y_min + 1e-6)
-            ax_bot.set_xlim(x_min - bx_pad, x_max + bx_pad)
-            ax_bot.set_ylim(y_min - by_pad, y_max + by_pad)
+            # Reserve a guaranteed data-free strip on the right side for the mini traj. cos inset
+            # (or bottom-left on col 0 where the triangle leaves a completely open corner)
+            if col == 0:
+                bot_xlim = (x_min - bx_pad, x_max + bx_pad)
+                bot_ylim = (y_min - by_pad, y_max + by_pad)
+                inset_bounds = [0.05, 0.07, 0.24, 0.30]
+            else:
+                # Extend x_max by 50% so the right-side inset AND its y-axis tick labels sit in 100% empty white space
+                bot_xlim = (x_min - bx_pad, x_max + bx_pad + 0.50 * (x_max - x_min + 1e-6))
+                bot_ylim = (y_min - by_pad, y_max + by_pad)
+                inset_bounds = [0.75, 0.08, 0.22, 0.32]
+            ax_bot.set_xlim(bot_xlim)
+            ax_bot.set_ylim(bot_ylim)
 
             for t in range(len(cl_2d) - 1):
                 p_from = cl_pos[t]
@@ -436,11 +447,9 @@ def main() -> None:
                         POS_COLORS[c_idx], lw=1.45, alpha=0.58, arrow_size=9.5, zorder=2,
                     )
 
-            # Crisp mini 2-bar inset showing within-same-word vs between-different-word trajectory cosine
+            # Crisp mini 2-bar inset in guaranteed data-free space
             wm, ws = float(np.mean(w_cos)), float(np.std(w_cos))
             bm, bs = float(np.mean(b_cos)), float(np.std(b_cos))
-            # Pick cleanest corner per column so inset never covers trajectories
-            inset_bounds = [0.04, 0.06, 0.27, 0.30] if col == 0 else [0.71, 0.06, 0.27, 0.30]
             ax_in = ax_bot.inset_axes(inset_bounds)
             ax_in.set_facecolor((1.0, 1.0, 1.0, 0.90))
             ax_in.bar([0], [wm], width=0.58, yerr=[ws], capsize=2.0, color="#0072B2", edgecolor="#111", lw=0.5, zorder=3)

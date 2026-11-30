@@ -1,10 +1,8 @@
-"""Generate Figure 6 v9: 2x4 averaged multiplexed decoding with +/- 1 s.d. error bars on DFA-state oracles and curves.
+"""Generate Figure 6 using Paired Oracle Excess: (Acc_cc - Acc_oracle) per vocabulary, mean +/- s.e.m.
 
-Left 2x2 (A): Final chance-corrected decoding (mean +/- s.d. across n=25 vocabs per bin) vs top-k PCs (top)
-              and random k neurons (bottom) for DFA 4-29 and DFA 29-49, with dashed DFA-state oracles + right-edge +/- 1 s.d. error bars.
-Right 2x2 (B): Early learning progress (0.00-0.21) using 3 PCs (top) and 15 PCs (bottom),
-               with separate dotted black word accuracy (1 - word err) and dotted indigo uniformity similarity (1 - TV(P, U))
-               on the right axis, plus dashed DFA-state oracles + right-edge +/- 1 s.d. error bars.
+Subtracting each vocabulary's own DFA-state oracle before averaging removes between-vocabulary
+baseline variance and replaces 4 overlapping dashed oracle lines + error bars with a single
+clean y = 0 reference line ('DFA-state oracle').
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v9.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_paired_oracle.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -33,14 +31,6 @@ import vocab_mixed_dfa as vmd
 from vocab_diagrams import build_minimized_vocabulary_automaton
 
 FEATURES = ("char", "dfa", "position", "position_from_end", "word")
-ORACLE_FEATURES = ("char", "position", "position_from_end", "word")
-# Slight horizontal stagger fractions near the right edge so oracle error bars never overlap
-ORACLE_X_OFFSETS = {
-    "char": 0.945,
-    "position": 0.970,
-    "position_from_end": 0.920,
-    "word": 0.958,
-}
 FEATURE_LABELS = {
     "char": "current char",
     "dfa": "DFA state",
@@ -107,28 +97,14 @@ def compute_uniformity_curves(prog_grid: np.ndarray):
             vals = np.array([tv_similarity_to_uniform(s, r["words"]) for s in samples], dtype=float)
             curves.append(np.interp(prog_grid, prog, vals))
         arr = np.asarray(curves, dtype=float)
-        out[bname] = (np.nanmean(arr, axis=0), np.nanstd(arr, axis=0))
+        n = np.maximum(np.sum(np.isfinite(arr), axis=0), 1)
+        out[bname] = (np.nanmean(arr, axis=0), np.nanstd(arr, axis=0) / np.sqrt(n))
     return out
 
 
-def draw_oracles_with_errorbars(ax, oracle_stats: dict[str, tuple[float, float]], xmin: float, xmax: float):
-    span = xmax - xmin
-    for f in ORACLE_FEATURES:
-        oc_mean, oc_sd = oracle_stats[f]
-        if not np.isfinite(oc_mean):
-            continue
-        col_c = FEATURE_COLORS[f]
-        ax.axhline(oc_mean, color=col_c, ls="--", lw=1.1, alpha=0.72, zorder=2)
-        if np.isfinite(oc_sd) and oc_sd > 0:
-            x_eb = xmin + ORACLE_X_OFFSETS[f] * span
-            y_lo = max(0.0, oc_mean - oc_sd)
-            y_hi = min(1.0, oc_mean + oc_sd)
-            ax.errorbar(
-                [x_eb], [oc_mean],
-                yerr=[[oc_mean - y_lo], [y_hi - oc_mean]],
-                fmt="none", ecolor=col_c, elinewidth=1.35, capsize=2.6, capthick=1.2,
-                alpha=0.90, zorder=7,
-            )
+def mean_sem(arr: np.ndarray):
+    n = np.maximum(np.sum(np.isfinite(arr), axis=0), 1)
+    return np.nanmean(arr, axis=0), np.nanstd(arr, axis=0) / np.sqrt(n)
 
 
 def main():
@@ -139,14 +115,16 @@ def main():
     bin_low_panels = panels[:25]
     bin_high_panels = panels[25:]
 
-    # Mean +/- s.d. of DFA-state oracles per bin
-    oracles: dict[str, dict[str, tuple[float, float]]] = {}
-    for bname, plist in [("low", bin_low_panels), ("high", bin_high_panels)]:
-        oracles[bname] = {}
+    # Per-task oracle lookup (oracle(dfa) = 1.0 by definition)
+    task_oracles: dict[str, dict[str, float]] = {}
+    for p in panels:
+        task_oracles[p["task"]] = {}
         for f in FEATURES:
-            vals = [p["features"][f].get("dfa_oracle_cc", np.nan) for p in plist if f in p["features"]]
-            vals = [float(v) for v in vals if v is not None and np.isfinite(v)]
-            oracles[bname][f] = (float(np.mean(vals)), float(np.std(vals))) if vals else (np.nan, np.nan)
+            if f == "dfa":
+                task_oracles[p["task"]][f] = 1.0
+            else:
+                v = p["features"].get(f, {}).get("dfa_oracle_cc", np.nan)
+                task_oracles[p["task"]][f] = float(v) if (v is not None and np.isfinite(v)) else np.nan
 
     prog_grid = np.linspace(0.0, 0.21, 15)
     unif_curves = compute_uniformity_curves(prog_grid)
@@ -154,12 +132,13 @@ def main():
     low_tasks = {p["task"] for p in bin_low_panels}
     high_tasks = {p["task"] for p in bin_high_panels}
 
-    def agg_learning(task_set, pc_key):
+    def agg_learning_paired(task_set, pc_key):
         feat_curves = {f: [] for f in FEATURES}
         we_curves = []
         n_curves = 0
         for run in ld["runs"]:
-            if run["task"] not in task_set:
+            t = run["task"]
+            if t not in task_set:
                 continue
             snaps = sorted(run["snaps"], key=lambda s: float(s["progress"]))
             ps = np.array([float(s["progress"]) for s in snaps], dtype=float)
@@ -169,8 +148,11 @@ def main():
             wes = np.array([float(s["word_err"]) for s in snaps], dtype=float)
             we_curves.append(np.interp(prog_grid, ps, wes))
             for f in FEATURES:
+                oc = task_oracles.get(t, {}).get(f, np.nan)
+                if not np.isfinite(oc):
+                    continue
                 ys = np.array([
-                    chance_corr(float(s["features"][f][pc_key]), float(s["features"][f]["chance"]))
+                    chance_corr(float(s["features"][f][pc_key]), float(s["features"][f]["chance"])) - oc
                     if (f in s["features"] and pc_key in s["features"][f]) else np.nan
                     for s in snaps
                 ], dtype=float)
@@ -180,10 +162,8 @@ def main():
         stats = {}
         for f in FEATURES:
             if feat_curves[f]:
-                a = np.asarray(feat_curves[f], dtype=float)
-                stats[f] = (np.nanmean(a, axis=0), np.nanstd(a, axis=0))
-        we_a = np.asarray(we_curves, dtype=float)
-        return stats, (np.nanmean(we_a, axis=0), np.nanstd(we_a, axis=0)), n_curves
+                stats[f] = mean_sem(np.asarray(feat_curves[f], dtype=float))
+        return stats, mean_sem(np.asarray(we_curves, dtype=float)), n_curves
 
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
@@ -195,46 +175,44 @@ def main():
     })
 
     fig = plt.figure(figsize=(16.2, 7.15), facecolor="white")
-    gs_L = gridspec.GridSpec(2, 2, left=0.055, right=0.465, top=0.870, bottom=0.165, wspace=0.22, hspace=0.30)
-    gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.950, top=0.870, bottom=0.165, wspace=0.24, hspace=0.30)
+    gs_L = gridspec.GridSpec(2, 2, left=0.060, right=0.465, top=0.870, bottom=0.165, wspace=0.22, hspace=0.30)
+    gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.945, top=0.870, bottom=0.165, wspace=0.24, hspace=0.30)
 
-    fig.text(0.055, 0.945, "A. Final readout vs # dimensions (PCA / random neurons)",
-             fontsize=12.5, fontweight="bold", ha="left", va="center", color="#111111")
-    fig.text(0.535, 0.945, "B. Readout & word uniformity over early learning (3 / 15 PCs)",
-             fontsize=12.5, fontweight="bold", ha="left", va="center", color="#111111")
+    fig.text(0.060, 0.945, "A. Final readout relative to each vocab's DFA-state oracle (mean ± s.e.m.)",
+             fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
+    fig.text(0.535, 0.945, "B. Early learning relative to DFA-state oracle (3 / 15 PCs)",
+             fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
 
     ks = np.arange(1, 21)
 
-    # ================= LEFT 2x2 (A): Final readout vs # dims (mean +/- s.d.) =================
+    # ================= LEFT 2x2 (A): Paired excess (Acc_cc - Oracle) vs # dims =================
     for col, (bname, plist, title) in enumerate([
         ("low", bin_low_panels, "DFA 4–29  (n=25)"),
         ("high", bin_high_panels, "DFA 29–49  (n=25)"),
     ]):
         for row, (field, ylab) in enumerate([
-            ("by_k", "PCA\nchance-corr. acc."),
-            ("by_k_neurons", "random neurons\nchance-corr. acc."),
+            ("by_k", "PCA\nAcc − DFA oracle"),
+            ("by_k_neurons", "random neurons\nAcc − DFA oracle"),
         ]):
             ax = fig.add_subplot(gs_L[row, col])
+            ax.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
             for f in FEATURES:
                 col_c = FEATURE_COLORS[f]
                 curves = []
                 for p in plist:
+                    oc = task_oracles[p["task"]][f]
                     fd = p["features"].get(f)
-                    if not fd or field not in fd:
+                    if not fd or field not in fd or not np.isfinite(oc):
                         continue
                     ch = float(fd["chance"])
                     raw_arr = np.asarray(fd[field], dtype=float)[:20]
-                    cc = np.array([chance_corr(v, ch) for v in raw_arr], dtype=float)
-                    if len(cc) == 20:
-                        curves.append(cc)
+                    diff = np.array([chance_corr(v, ch) - oc for v in raw_arr], dtype=float)
+                    if len(diff) == 20:
+                        curves.append(diff)
                 if curves:
-                    arr = np.asarray(curves, dtype=float)
-                    ym, ys = np.nanmean(arr, axis=0), np.nanstd(arr, axis=0)
-                    ax.fill_between(ks, np.clip(ym - ys, 0, 1), np.clip(ym + ys, 0, 1),
-                                    color=col_c, alpha=0.12, zorder=2)
-                    ax.plot(ks, ym, color=col_c, lw=2.0, zorder=4)
-
-            draw_oracles_with_errorbars(ax, oracles[bname], 1.0, 21.2)
+                    ym, yse = mean_sem(np.asarray(curves, dtype=float))
+                    ax.fill_between(ks, ym - yse, ym + yse, color=col_c, alpha=0.18, zorder=3)
+                    ax.plot(ks, ym, color=col_c, lw=2.1, zorder=4)
 
             if row == 0:
                 ax.set_title(title, pad=6)
@@ -243,46 +221,44 @@ def main():
                 ax.set_xlabel("# dims (k): PCs (top) / neurons (bottom)")
             if col == 0:
                 ax.set_ylabel(ylab)
-            ax.set_xlim(1, 21.4)
+            ax.set_xlim(1, 20)
             ax.set_xticks([5, 10, 15, 20])
-            ax.set_ylim(-0.04, 1.05)
-            ax.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
+            ax.set_ylim(-0.82, 0.42)
+            ax.set_yticks([-0.75, -0.50, -0.25, 0.00, 0.25])
             ax.grid(True, alpha=0.22)
 
-    # ================= RIGHT 2x2 (B): Early learning + word acc + 1-TV =================
+    # ================= RIGHT 2x2 (B): Early learning paired excess + word acc + 1-TV =================
     for col, (bname, tset, title_prefix) in enumerate([
         ("low", low_tasks, "DFA 4–29"),
         ("high", high_tasks, "DFA 29–49"),
     ]):
-        unif_mean, unif_std = unif_curves[bname]
+        unif_mean, unif_se = unif_curves[bname]
         for row, (pc_key, ylab) in enumerate([
-            ("pc3", "3 PCs\nchance-corr. acc."),
-            ("pc15", "15 PCs\nchance-corr. acc."),
+            ("pc3", "3 PCs\nAcc − DFA oracle"),
+            ("pc15", "15 PCs\nAcc − DFA oracle"),
         ]):
             ax = fig.add_subplot(gs_R[row, col])
-            stats, (we_m, we_s), n_curves = agg_learning(tset, pc_key)
+            ax.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
+            stats, (we_m, we_se), n_curves = agg_learning_paired(tset, pc_key)
 
             for f in FEATURES:
                 col_c = FEATURE_COLORS[f]
                 if f in stats:
-                    ym, ys = stats[f]
-                    ax.fill_between(prog_grid, np.clip(ym - ys, 0, 1), np.clip(ym + ys, 0, 1),
-                                    color=col_c, alpha=0.14, zorder=2)
-                    ax.plot(prog_grid, ym, color=col_c, lw=2.0, zorder=4)
-
-            draw_oracles_with_errorbars(ax, oracles[bname], 0.0, 0.222)
+                    ym, yse = stats[f]
+                    ax.fill_between(prog_grid, ym - yse, ym + yse, color=col_c, alpha=0.18, zorder=3)
+                    ax.plot(prog_grid, ym, color=col_c, lw=2.1, zorder=4)
 
             ax2 = ax.twinx()
             wa_m = 1.0 - we_m
-            ax2.fill_between(prog_grid, np.clip(wa_m - we_s, 0, 1), np.clip(wa_m + we_s, 0, 1),
-                             color="#222222", alpha=0.09, zorder=1)
-            ax2.plot(prog_grid, wa_m, color="#111111", ls=":", lw=2.3, zorder=5)
-            ax2.fill_between(prog_grid, np.clip(unif_mean - unif_std, 0, 1), np.clip(unif_mean + unif_std, 0, 1),
-                             color="#4B3B99", alpha=0.10, zorder=2)
-            ax2.plot(prog_grid, unif_mean, color="#4B3B99", ls=":", lw=2.3, zorder=6)
+            ax2.fill_between(prog_grid, np.clip(wa_m - we_se, 0, 1), np.clip(wa_m + we_se, 0, 1),
+                             color="#222222", alpha=0.10, zorder=1)
+            ax2.plot(prog_grid, wa_m, color="#111111", ls=":", lw=2.2, zorder=5)
+            ax2.fill_between(prog_grid, np.clip(unif_mean - unif_se, 0, 1), np.clip(unif_mean + unif_se, 0, 1),
+                             color="#4B3B99", alpha=0.11, zorder=2)
+            ax2.plot(prog_grid, unif_mean, color="#4B3B99", ls=":", lw=2.2, zorder=6)
 
             ax2.set_ylim(-0.04, 1.05)
-            ax2.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+            ax2.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
             if col == 0:
                 ax2.set_yticklabels([])
                 ax2.tick_params(axis="y", length=0)
@@ -297,10 +273,10 @@ def main():
                 ax.set_xlabel("progress")
             if col == 0:
                 ax.set_ylabel(ylab)
-            ax.set_xlim(0.0, 0.225)
+            ax.set_xlim(0.0, 0.21)
             ax.set_xticks([0.00, 0.05, 0.10, 0.15, 0.20])
-            ax.set_ylim(-0.04, 1.05)
-            ax.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
+            ax.set_ylim(-0.82, 0.42)
+            ax.set_yticks([-0.75, -0.50, -0.25, 0.00, 0.25])
             ax.grid(True, alpha=0.22)
 
     # Shared two-row bottom legend
@@ -309,9 +285,9 @@ def main():
         for f in FEATURES
     ]
     ref_handles = [
-        Line2D([0], [0], color="#777777", lw=1.3, ls="--", label="DFA-state oracle (mean ± s.d.)"),
-        Line2D([0], [0], color="#111111", lw=2.3, ls=":", label="word accuracy (1 − word err)"),
-        Line2D([0], [0], color="#4B3B99", lw=2.3, ls=":", label="uniformity similarity (1 − TV(P, U))"),
+        Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="DFA-state oracle (0.0)"),
+        Line2D([0], [0], color="#111111", lw=2.2, ls=":", label="word accuracy (1 − word err)"),
+        Line2D([0], [0], color="#4B3B99", lw=2.2, ls=":", label="uniformity similarity (1 − TV(P, U))"),
     ]
     fig.legend(
         handles=feat_handles,

@@ -30,7 +30,7 @@ from scipy.stats import gaussian_kde
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v3.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v4.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -396,7 +396,7 @@ def main():
     axB.grid(True, alpha=0.25)
     add_panel_letter(axB, "B")
 
-    # Panel C: word-error learning + inset of generated word uniformity (H / log2 |V|)
+    # Panel C: word-error learning
     axC = fig.add_subplot(gs_top[0, 2])
     for d in records:
         axC.plot(d["iters"], d["we"], color=cmap(norm(d["dfa"])), lw=1.15, alpha=0.82)
@@ -409,27 +409,6 @@ def main():
     axC.set_ylim(-0.02, 1.04)
     axC.grid(True, alpha=0.25)
     add_panel_letter(axC, "C")
-
-    # Crisp inset in open upper-right space of Panel C: normalized word entropy vs DFA states
-    axC_in = axC.inset_axes([0.38, 0.42, 0.57, 0.50])
-    h_arr = np.array([d["h_norm"] for d in records], dtype=float)
-    m_h = np.isfinite(h_arr)
-    axC_in.scatter(
-        dfas[m_h], h_arr[m_h],
-        c=dfas[m_h], cmap=cmap, norm=norm, s=16, alpha=0.90,
-        edgecolors="#333333", linewidths=0.3, zorder=3,
-    )
-    axC_in.axhline(1.0, color="#D55E00", ls="--", lw=1.0, zorder=2)
-    med_h = float(np.median(h_arr[m_h]))
-    axC_in.set_title(f"word uniformity (med={med_h:.3f})", fontsize=8.0, pad=2.5)
-    axC_in.set_xlabel("DFA states", fontsize=7.5, labelpad=1.5)
-    axC_in.set_ylabel("$H / \\log_2 |\\mathcal{V}|$", fontsize=7.8, labelpad=1.5)
-    axC_in.set_xlim(4, 52)
-    axC_in.set_ylim(0.84, 1.02)
-    axC_in.set_yticks([0.85, 0.90, 0.95, 1.00])
-    axC_in.tick_params(labelsize=7.2, pad=1.5)
-    axC_in.grid(True, alpha=0.22)
-    axC_in.set_facecolor("#FAFAFA")
 
     # Panel D: closed-loop PC spectra + dedicated right colorbar
     axD = fig.add_subplot(gs_top[0, 3])
@@ -547,25 +526,35 @@ def main():
     axG.grid(True, alpha=0.25)
     add_panel_letter(axG, "G")
 
-    # Panel H: Pooled unit SI density (DFA >= 10)
+    # Panel H: Generated word uniformity (normalized word entropy H / log2 |V| vs DFA)
     axH = fig.add_subplot(gs_bot[0, 2])
-    recs_ge10 = [d for d in records if d["dfa"] >= 10]
-    x_grid = np.linspace(0.0, 1.0, 300)
-    for f in FEATURES:
-        col = FEATURE_COLORS[f]
-        vals = np.concatenate([d["si_units"][f] for d in recs_ge10])
-        vals = vals[np.isfinite(vals) & (vals > 0)]
-        kde = gaussian_kde(vals)
-        axH.plot(x_grid, kde(x_grid), color=col, lw=2.2, zorder=4)
-    axH.set_title("Pooled units (DFA ≥ 10)", pad=6)
-    axH.set_xlabel("SI (peak vs rest)")
-    axH.set_ylabel("density (SI > 0)")
-    axH.set_xlim(0.0, 1.0)
-    axH.set_ylim(0.0, None)
+    h_arr = np.array([d["h_norm"] for d in records], dtype=float)
+    m_h = np.isfinite(h_arr)
+    axH.scatter(
+        dfas[m_h], h_arr[m_h],
+        c=dfas[m_h], cmap=cmap, norm=norm, s=30, alpha=0.90,
+        edgecolors="#333333", linewidths=0.4, zorder=3,
+    )
+    axH.axhline(1.0, color="#D55E00", ls="--", lw=1.3, zorder=2, label="uniform (1.0)")
+    med_h = float(np.median(h_arr[m_h]))
+    axH.text(
+        0.95, 0.08, f"median = {med_h:.3f}",
+        transform=axH.transAxes, ha="right", va="bottom",
+        fontsize=9.5, color="#222222",
+        bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#CCCCCC", alpha=0.9),
+    )
+    axH.set_title("Generated word uniformity", pad=6)
+    axH.set_xlabel("DFA states")
+    axH.set_ylabel("norm. word entropy ($H / \\log_2 |\\mathcal{V}|$)")
+    axH.set_xlim(2, 52)
+    axH.set_ylim(0.84, 1.02)
+    axH.set_yticks([0.85, 0.90, 0.95, 1.00])
+    axH.legend(loc="lower left", frameon=False, fontsize=8.8)
     axH.grid(True, alpha=0.25)
     add_panel_letter(axH, "H")
 
     # Panel I: Per-run mean SI vs DFA (DFA >= 10)
+    recs_ge10 = [d for d in records if d["dfa"] >= 10]
     axI = fig.add_subplot(gs_bot[0, 3])
     dfas_ge10 = np.array([d["dfa"] for d in recs_ge10], dtype=float)
     for f in FEATURES:

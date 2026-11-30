@@ -88,7 +88,15 @@ To test what emerges from online prediction alone—without built-in word buffer
 
 Here $`\mathbf{x}_t \in \{0,1\}^{\lvert\Sigma\rvert}`$ is a one-hot vector for the current letter, $`\mathbf{h}_t \in (-1,1)^H`$ is the network’s internal hidden activity ($`H = 50`$ hidden units for the eight-word demo across six random seeds $`\{1, 2, 3, 5, 7, 8\}`$; $`H = 100`$ for the 50 mixed vocabularies, seed 1), and $`W_{xh}`$, $`W_{hh}`$, and $`W_{\text{out}}`$ are the input, recurrent, and output weight matrices.
 
-Networks were trained with truncated backpropagation through time (BPTT) to minimize next-character cross-entropy loss, using mild $`L_2`$ weight decay ($`\lambda = 10^{-4}`$) and hidden-unit dropout ($`p = 0.15`$ on the eight-word demo, window length 16; $`p = 0.25`$ on the 50 mixed vocabularies, adaptive window length ≥ 8, learning rate 0.04–0.10). Every 50 training steps, we logged validation cross-entropy and **out-of-vocabulary word error**—letting the network generate text on its own one letter at a time and measuring the fraction of characters that cannot be parsed into valid words from $`\mathcal{V}^*`$. Training stopped early once word error stayed ≤ 3% for three checks in a row (or plateaued).
+Networks were trained with truncated backpropagation through time (BPTT) to minimize next-character cross-entropy loss, using mild $`L_2`$ weight decay ($`\lambda = 10^{-4}`$) and hidden-unit dropout ($`p = 0.15`$ on the eight-word demo, window length 16; $`p = 0.25`$ on the 50 mixed vocabularies, adaptive window length ≥ 8, learning rate 0.04–0.10). Every 50 training steps, we logged validation cross-entropy and **out-of-vocabulary word error**—letting the network generate text on its own one letter at a time and measuring the fraction of characters that cannot be parsed into valid words from $`\mathcal{V}^*`$ (equivalently, **word accuracy** $`= 1 - \text{word error}`$). Training stopped early once word error stayed ≤ 3% for three checks in a row (or plateaued).
+
+To verify that low word error does not come from mode-collapsing onto a small subset of easy words, we also measured how closely the empirical distribution of valid words produced during free generation ($`P_{\text{gen}}`$) matches the uniform training distribution ($`U(w) = 1/\lvert\mathcal{V}\rvert`$) using **total-variation (TV) distance**:
+
+```math
+\mathrm{TV}(P_{\text{gen}}, U) = \frac{1}{2}\sum_{w \in \mathcal{V}} \bigl\lvert P_{\text{gen}}(w) - \tfrac{1}{\lvert\mathcal{V}\rvert}\bigr\rvert \in [0, 1]
+```
+
+where $`\mathrm{TV} = 0`$ indicates exact uniform coverage of all vocabulary words and larger values indicate uneven or collapsed word frequencies (we set $`\mathrm{TV} = 1`$ when a rollout produces no valid words). In **Figure 1C**, we plot $`\mathrm{TV}(P_{\text{gen}}, U)`$ (in %) alongside cross-entropy and out-of-vocabulary error so all error metrics decrease together during training; in **Figure 6B**, we plot its complement, **uniformity similarity** $`1 - \mathrm{TV}(P_{\text{gen}}, U) = \sum_{w \in \mathcal{V}} \min(P_{\text{gen}}(w), 1/\lvert\mathcal{V}\rvert)`$ (the direct probability-mass overlap with the uniform prior), so it rises together with word accuracy and linear decoding accuracy.
 
 ### 2.4 Measuring internal geometry, single-unit tuning, and linear readouts
 

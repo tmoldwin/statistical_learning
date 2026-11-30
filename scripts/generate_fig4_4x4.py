@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_repeats.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_with_sim.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
@@ -116,6 +116,17 @@ def teacher_force_prefixes(model: dict, words: list[str], n_words_stream: int = 
     return mean_prefix, prefix_states, np.asarray(all_h)
 
 
+def resample_trajectory(traj: np.ndarray, n_pts: int = 12) -> np.ndarray:
+    """Linearly resample an (L, H) word trajectory to fixed length (n_pts, H) so words of different lengths are comparable."""
+    L, H = traj.shape
+    t_old = np.linspace(0.0, 1.0, L)
+    t_new = np.linspace(0.0, 1.0, n_pts)
+    out = np.empty((n_pts, H), dtype=float)
+    for j in range(H):
+        out[:, j] = np.interp(t_new, t_old, traj[:, j])
+    return out.reshape(-1)
+
+
 def closed_loop_rollout(model: dict, n_steps: int = 160, seed: int = 0, temperature: float = 0.85):
     rng = np.random.default_rng(seed + 999)
     W_ih, W_hh, W_ho = model["W_ih"], model["W_hh"], model["W_ho"]
@@ -144,7 +155,7 @@ def closed_loop_rollout(model: dict, n_steps: int = 160, seed: int = 0, temperat
     gen_str = "".join(chars_gen)
     sorted_words = sorted(words, key=len, reverse=True)
     pos_from_start = [-1] * len(gen_str)
-    word_trajs: dict[str, list[np.ndarray]] = {}
+    word_vecs: list[tuple[str, np.ndarray]] = []
     hs_arr = np.asarray(hs)
     i = 0
     while i < len(gen_str):
@@ -153,29 +164,29 @@ def closed_loop_rollout(model: dict, n_steps: int = 160, seed: int = 0, temperat
             if gen_str.startswith(w, i):
                 for k in range(len(w)):
                     pos_from_start[i + k] = k
-                word_trajs.setdefault(w, []).append(hs_arr[i : i + len(w)].reshape(-1))
+                word_vecs.append((w, resample_trajectory(hs_arr[i : i + len(w)], n_pts=12)))
                 i += len(w)
                 matched = True
                 break
         if not matched:
             i += 1
 
-    # Mean pairwise cosine similarity across repeated occurrences of the same word in full H-D space
-    pair_cos = []
-    total_words = 0
-    for w, trajs in word_trajs.items():
-        total_words += len(trajs)
-        if len(trajs) >= 2:
-            M = np.vstack(trajs)
-            norms = np.linalg.norm(M, axis=1, keepdims=True)
-            U = M / np.where(norms < 1e-12, 1.0, norms)
-            C = U @ U.T
-            iu, ju = np.triu_indices(len(trajs), k=1)
-            pair_cos.extend(C[iu, ju].tolist())
-    repeat_cos = float(np.mean(pair_cos)) if pair_cos else float("nan")
+    # Pairwise time-normalized trajectory cosine similarity: within same word vs between different words
+    within_cos, between_cos = [], []
+    if len(word_vecs) >= 2:
+        M = np.vstack([v for _, v in word_vecs])
+        norms = np.linalg.norm(M, axis=1, keepdims=True)
+        U = M / np.where(norms < 1e-12, 1.0, norms)
+        C = U @ U.T
+        for a in range(len(word_vecs)):
+            for b in range(a + 1, len(word_vecs)):
+                if word_vecs[a][0] == word_vecs[b][0]:
+                    within_cos.append(float(C[a, b]))
+                else:
+                    between_cos.append(float(C[a, b]))
 
     valid_frac = sum(p >= 0 for p in pos_from_start) / max(1, len(pos_from_start))
-    return hs_arr, pos_from_start, valid_frac, repeat_cos, total_words
+    return hs_arr, pos_from_start, valid_frac, np.asarray(within_cos), np.asarray(between_cos), len(word_vecs)
 
 
 def place_flier_labels(
@@ -289,23 +300,24 @@ def main() -> None:
             pca = PCA(n_components=2).fit(all_h)
             pref_2d = {p: pca.transform(v[None, :])[0] for p, v in mean_pref.items()}
             raw_pref_2d = {p: pca.transform(np.asarray(vs)) for p, vs in raw_pref_states.items()}
-            cl_h, cl_pos, vfrac, repeat_cos, total_w = closed_loop_rollout(model, n_steps=160, seed=seed)
+            cl_h, cl_pos, vfrac, w_cos, b_cos, total_w = closed_loop_rollout(model, n_steps=160, seed=seed)
             cl_2d = pca.transform(cl_h)
             print(
                 f"  {run_id} ({title}) seed {seed}: {len(pref_2d)} prefixes, "
-                f"closed-loop valid={vfrac:.1%}, repeat_cos={repeat_cos:.3f} ({total_w} words), "
-                f"EVR={pca.explained_variance_ratio_.sum():.1%}",
+                f"closed-loop valid={vfrac:.1%}, within={w_cos.mean():.3f} vs between={b_cos.mean():.3f} ({total_w} words)",
                 flush=True,
             )
-            results[(col, seed)] = (pref_2d, raw_pref_2d, cl_2d, cl_pos, words, repeat_cos, total_w)
+            results[(col, seed)] = (pref_2d, raw_pref_2d, cl_2d, cl_pos, words, w_cos, b_cos, total_w)
 
-    # 4 rows x 3 columns: Seed 1 (rows 0-1: points above trajectories), Seed 2 (rows 2-3: points above trajectories)
-    fig, axes = plt.subplots(4, 3, figsize=(15.0, 14.8), constrained_layout=False)
-    fig.patch.set_facecolor("white")
+    # 5 rows x 3 columns: Seed 1 (rows 0-1), Seed 2 (rows 2-3), Panel C trajectory similarity (row 4)
+    fig = plt.figure(figsize=(15.0, 18.2), facecolor="white")
+    gs_ab = fig.add_gridspec(4, 3, left=0.072, right=0.988, top=0.940, bottom=0.285, wspace=0.11, hspace=0.13)
+    gs_c = fig.add_gridspec(1, 3, left=0.072, right=0.988, top=0.145, bottom=0.042, wspace=0.20)
+    axes = np.array([[fig.add_subplot(gs_ab[r, c]) for c in range(3)] for r in range(4)])
 
     for col, (run_id, title, words) in enumerate(VOCABS):
         for s_idx, seed in enumerate(SEEDS):
-            pref_2d, raw_pref_2d, cl_2d, cl_pos, wlist, repeat_cos, total_w = results[(col, seed)]
+            pref_2d, raw_pref_2d, cl_2d, cl_pos, wlist, w_cos, b_cos, total_w = results[(col, seed)]
             word_set = set(wlist)
 
             # Shared PCA bounds per (col, seed) with generous padding so flier labels sit cleanly around the cloud
@@ -426,14 +438,6 @@ def main() -> None:
                         POS_COLORS[c_idx], lw=1.45, alpha=0.58, arrow_size=9.5, zorder=2,
                     )
 
-            ax_bot.text(
-                0.97, 0.04,
-                f"repeat cos = {repeat_cos:.2f} ({total_w} words)",
-                transform=ax_bot.transAxes, ha="right", va="bottom",
-                fontsize=9.2, fontweight="medium", color="#222222",
-                bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#cccccc", alpha=0.90),
-                zorder=8,
-            )
             ax_bot.spines["top"].set_visible(False)
             ax_bot.spines["right"].set_visible(False)
             if col == 0:
@@ -445,25 +449,25 @@ def main() -> None:
             else:
                 ax_bot.set_xticklabels([])
 
-    fig.subplots_adjust(left=0.072, right=0.988, top=0.920, bottom=0.095, wspace=0.11, hspace=0.12)
     for r in (2, 3):
         for c in range(3):
             pos = axes[r, c].get_position()
-            axes[r, c].set_position([pos.x0, pos.y0 - 0.036, pos.width, pos.height])
+            axes[r, c].set_position([pos.x0, pos.y0 - 0.025, pos.width, pos.height])
 
-    fig.text(0.014, 0.984, "A", fontsize=19, fontweight="bold", va="top")
+    fig.text(0.014, 0.986, "A", fontsize=19, fontweight="bold", va="top")
     fig.text(
-        0.040, 0.981,
-        "Seed 1: averaged prefix states (top) directly above 160-step closed-loop trajectories (bottom)",
-        fontsize=12.8, fontweight="bold", va="top", color="#222",
+        0.040, 0.983,
+        "Seed 1: averaged prefix states + repeat clouds (top) directly above 160-step closed-loop trajectories (bottom)",
+        fontsize=12.4, fontweight="bold", va="top", color="#222",
     )
-    fig.text(0.014, 0.486, "B", fontsize=19, fontweight="bold", va="top")
+    fig.text(0.014, 0.608, "B", fontsize=19, fontweight="bold", va="top")
     fig.text(
-        0.040, 0.483,
-        "Seed 2 (independent initialization): averaged prefix states (top) directly above 160-step closed-loop trajectories (bottom)",
-        fontsize=12.8, fontweight="bold", va="top", color="#222",
+        0.040, 0.605,
+        "Seed 2 (independent initialization): averaged prefix states + repeat clouds (top) above closed-loop trajectories (bottom)",
+        fontsize=12.4, fontweight="bold", va="top", color="#222",
     )
 
+    # Legend for A & B positioned cleanly between B and C
     handles = [
         Line2D([0], [0], color=POS_COLORS[k], lw=2.8, label=f"pos {k} → {k+1}")
         for k in range(5)
@@ -473,12 +477,54 @@ def main() -> None:
     ]
     fig.legend(
         handles=handles,
-        loc="lower center",
+        loc="center",
         ncol=7,
         frameon=False,
-        fontsize=10.2,
-        bbox_to_anchor=(0.52, 0.008),
+        fontsize=9.8,
+        bbox_to_anchor=(0.52, 0.214),
     )
+
+    # ================= PANEL C: Within-word vs Between-word trajectory cosine similarity =================
+    fig.text(0.014, 0.184, "C", fontsize=19, fontweight="bold", va="top")
+    fig.text(
+        0.040, 0.181,
+        "Trajectory similarity across closed-loop word repeats: within same word vs. between different words (time-normalized cosine, H = 100)",
+        fontsize=11.6, fontweight="bold", va="top", color="#222",
+    )
+
+    rng_j = np.random.default_rng(0)
+    for col, (run_id, title, words) in enumerate(VOCABS):
+        axC = fig.add_subplot(gs_c[0, col])
+        xs = np.array([0.0, 1.0])  # Seed 1, Seed 2
+        bw = 0.32
+        for s_idx, seed in enumerate(SEEDS):
+            _, _, _, _, _, w_cos, b_cos, _ = results[(col, seed)]
+            wm, ws = float(np.mean(w_cos)), float(np.std(w_cos))
+            bm, bs = float(np.mean(b_cos)), float(np.std(b_cos))
+            axC.bar(s_idx - bw / 2, wm, width=bw, yerr=ws, capsize=3.5,
+                    color="#0072B2", alpha=0.88, edgecolor="#111", lw=0.7,
+                    label="within same word" if (col == 0 and s_idx == 0) else None, zorder=3)
+            axC.bar(s_idx + bw / 2, bm, width=bw, yerr=bs, capsize=3.5,
+                    color="#BBBBBB", alpha=0.88, edgecolor="#444", lw=0.7,
+                    label="between diff. words" if (col == 0 and s_idx == 0) else None, zorder=3)
+            # Subtle value annotations above bars
+            axC.text(s_idx - bw / 2, min(1.03, wm + ws + 0.03), f"{wm:.2f}",
+                     ha="center", va="bottom", fontsize=8.4, fontweight="bold", color="#005282")
+            axC.text(s_idx + bw / 2, max(0.04, bm + bs + 0.03), f"{bm:.2f}",
+                     ha="center", va="bottom", fontsize=8.4, color="#444444")
+
+        axC.axhline(0.0, color="#666666", ls=":", lw=0.9, zorder=1)
+        axC.set_title(title, fontsize=10.2, fontweight="bold", pad=5)
+        axC.set_xticks([0, 1])
+        axC.set_xticklabels(["Seed 1", "Seed 2"], fontsize=9.8, fontweight="medium")
+        axC.set_ylim(-0.18, 1.18)
+        axC.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
+        if col == 0:
+            axC.set_ylabel("trajectory cosine", fontsize=10.0, fontweight="bold")
+            axC.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4)
+        axC.grid(True, axis="y", alpha=0.25, zorder=0)
+        axC.spines["top"].set_visible(False)
+        axC.spines["right"].set_visible(False)
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_PATH, dpi=180, pil_kwargs={"quality": 95})

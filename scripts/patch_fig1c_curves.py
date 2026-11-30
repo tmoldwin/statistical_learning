@@ -1,11 +1,12 @@
-"""Patch Figure 1C with high-visibility curves AND an 8-word generated probability bar chart.
+"""Patch Figure 1C with high-visibility learning curves + uniformity similarity (1 - TV) over training.
 
-Renders:
-1. Top of Panel C: Learning curve (faded background train CE, bold emerald val CE,
-   bold dashed orange % chars outside vocab).
-2. Middle of Panel C: Compacted 'Generation before vs after learning' snippet (preserved from original).
-3. Bottom of Panel C: Generated word probability distribution across all 8 words vs uniform 1/8 (12.5%),
-   annotated with normalized word entropy H / log2(8) = 0.975 (validating no mode collapse).
+Loads the exact eight_word_ate_at_demo_ns seed 1 checkpoint from git commit 26dbc514,
+renders Panel C with:
+  - faded blue train cross-entropy / char (left axis)
+  - bold emerald green val cross-entropy / char (left axis)
+  - bold dashed orange % chars outside vocab (right axis, 0-100%)
+  - bold dotted indigo uniformity similarity 1 - TV(P, U) (right axis, 0-100%)
+and keeps the original 'Generation before vs after learning' snippet untouched below.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from PIL import Image
 
 REPO = Path(r"c:\Code\statistical_learning")
 SRC_IMG = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning.jpg"
-OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_v3.jpg"
+OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_v4.jpg"
 
 
 def load_demo_npz():
@@ -34,30 +35,10 @@ def load_demo_npz():
     return np.load(io.BytesIO(raw), allow_pickle=True)
 
 
-def measure_word_probs(npz, n_chars=40000, burn=200, seed=123):
-    Wxh = npz["weights_input_to_hidden"]
-    Whh = npz["weights_hidden_to_hidden"]
-    Why = npz["weights_hidden_to_output"]
-    bh = npz["bias_hidden"].reshape(-1)
-    by = npz["bias_output"].reshape(-1)
-    chars = [str(c) for c in npz["chars"]]
-    words = [str(w) for w in npz["vocab_words"]]
-    V, H = Wxh.shape[1], Whh.shape[0]
-    rng = np.random.default_rng(seed)
-    h = np.zeros(H, dtype=float)
-    idx = int(rng.integers(0, V))
-    out_chars = []
-    for t in range(n_chars + burn):
-        h = np.tanh(Wxh[:, idx] + Whh @ h + bh)
-        logits = Why @ h + by
-        logits -= logits.max()
-        p = np.exp(logits)
-        p /= p.sum()
-        idx = int(rng.choice(V, p=p))
-        if t >= burn:
-            out_chars.append(chars[idx])
-    stream = "".join(out_chars)
-
+def tv_similarity_to_uniform(stream: str, words: list[str]) -> float:
+    K = len(words)
+    if K < 2:
+        return np.nan
     sorted_words = sorted(words, key=len, reverse=True)
     counts = Counter()
     i = 0
@@ -73,11 +54,11 @@ def measure_word_probs(npz, n_chars=40000, burn=200, seed=123):
         else:
             i += 1
     total = sum(counts.values())
+    if total == 0:
+        return 0.0
     probs = np.array([counts[w] / total for w in words], dtype=float)
-    nz = probs[probs > 0]
-    h_bits = -float(np.sum(nz * np.log2(nz)))
-    h_norm = h_bits / np.log2(len(words))
-    return words, probs, h_norm
+    u = 1.0 / K
+    return 1.0 - 0.5 * float(np.sum(np.abs(probs - u)))
 
 
 def main():
@@ -90,82 +71,82 @@ def main():
     m_it = np.asarray(npz["metric_iterations"], dtype=float)
     m_val = np.asarray(npz["metric_val_ce"], dtype=float)
     m_oov = 100.0 * np.asarray(npz["metric_word_error_frac"], dtype=float)
-
-    words, probs, h_norm = measure_word_probs(npz)
-    print(f"8-word uniformity: H_norm = {h_norm:.4f}, probs = {dict(zip(words, np.round(100*probs, 1)))}")
+    words = [str(w) for w in npz["vocab_words"]]
+    samples = [str(s) for s in npz["metric_rollout_samples"]]
+    m_unif = 100.0 * np.array([tv_similarity_to_uniform(s, words) for s in samples], dtype=float)
+    print(f"8-word uniformity (1-TV) over learning: start={m_unif[0]:.1f}%, iter200={m_unif[4]:.1f}%, final={m_unif[-1]:.1f}%, tail_mean={m_unif[-5:].mean():.1f}%")
 
     base = Image.open(SRC_IMG).convert("RGB")
-    W, H = base.size
     arr = np.asarray(base)
-
-    # Extract the exact 'Generation before vs after learning' snippet block from base image
-    # Scan for non-white bounds in x=1200..1950, y=1460..1830
-    sub = arr[1460:1835, 1200:1960]
-    non_white_rows = np.where(sub.min(axis=(1, 2)) < 245)[0]
-    gen_y0 = 1460 + int(non_white_rows[0]) - 4
-    gen_y1 = 1460 + int(non_white_rows[-1]) + 4
-    gen_crop = base.crop((1190, gen_y0, 1965, gen_y1))
-    # Slightly compact vertically (82% scale) so both snippet and bar chart fit comfortably
-    scale = 0.78
-    gen_resized = gen_crop.resize(
-        (int(gen_crop.width * scale), int(gen_crop.height * scale)), Image.LANCZOS
-    )
+    white_rows = [y for y in range(1400, 1520) if arr[y, 1200:1900].min() > 248]
+    cut_y = int(np.median(white_rows)) if white_rows else 1458
 
     x0, x1 = 1160, 1975
-    pw = x1 - x0
+    y0, y1 = 858, cut_y
+    pw, ph = x1 - x0, y1 - y0
     dpi = 200
 
-    # --- 1. Learning curve plot (y=858 .. 1318, height=460px) ---
-    lc_y0, lc_y1 = 858, 1318
-    lc_h = lc_y1 - lc_y0
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
         "axes.linewidth": 0.9,
-        "xtick.labelsize": 8.6,
-        "ytick.labelsize": 8.6,
-        "axes.labelsize": 9.3,
-        "axes.titlesize": 10.0,
+        "xtick.labelsize": 8.8,
+        "ytick.labelsize": 8.8,
+        "axes.labelsize": 9.5,
+        "axes.titlesize": 10.1,
     })
 
-    fig = plt.figure(figsize=(pw / dpi, lc_h / dpi), dpi=dpi, facecolor="white")
-    ax1 = fig.add_axes([0.145, 0.165, 0.705, 0.735])
+    fig = plt.figure(figsize=(pw / dpi, ph / dpi), dpi=dpi, facecolor="white")
+    ax1 = fig.add_axes([0.145, 0.145, 0.700, 0.765])
 
+    # 1. Faded background noisy train cross-entropy
     l_tr, = ax1.plot(
         loss_it, loss_win,
         color="#4B84B4", lw=0.95, alpha=0.35, zorder=2,
         label="train cross-entropy / char",
     )
+    # 2. Bold, crisp validation cross-entropy
     ax1.plot(m_it, m_val, color="white", lw=4.5, alpha=0.88, zorder=4)
     l_val, = ax1.plot(
         m_it, m_val,
-        color="#008C5A", lw=2.5, zorder=5,
+        color="#008C5A", lw=2.6, zorder=5,
         label="val cross-entropy / char",
     )
-    ax1.set_title("Training: cross-entropy vs word-validity rollout", pad=5)
+
+    ax1.set_title("Training: cross-entropy, validity & uniformity", pad=6)
     ax1.set_xlabel("iteration")
     ax1.set_ylabel("cross-entropy / char")
     ax1.set_xlim(0, float(loss_it[-1]) + 10)
     ax1.set_ylim(0.15, 3.75)
     ax1.grid(True, alpha=0.25, zorder=0)
 
+    # 3. Right axis: % chars outside vocab (dashed orange) + uniformity similarity 1-TV (dotted indigo)
     ax2 = ax1.twinx()
     ax2.plot(m_it, m_oov, color="white", lw=4.0, alpha=0.82, zorder=5)
     l_oov, = ax2.plot(
         m_it, m_oov,
-        color="#E66100", lw=2.3, ls="--", marker="o", markersize=3.3,
-        markerfacecolor="#E66100", markeredgecolor="white", markeredgewidth=0.5,
+        color="#E66100", lw=2.3, ls="--", marker="o", markersize=3.2,
+        markerfacecolor="#E66100", markeredgecolor="white", markeredgewidth=0.45,
         zorder=6,
-        label="% chars outside vocab (avg)",
+        label="% chars outside vocab",
     )
-    ax2.set_ylabel("% chars outside vocab (avg)")
-    ax2.set_ylim(-1.0, 102.0)
-    ax2.tick_params(axis="y", labelsize=8.6)
+    ax2.plot(m_it, m_unif, color="white", lw=4.0, alpha=0.82, zorder=6)
+    l_unif, = ax2.plot(
+        m_it, m_unif,
+        color="#4B3B99", lw=2.4, ls=":", marker="s", markersize=3.0,
+        markerfacecolor="#4B3B99", markeredgecolor="white", markeredgewidth=0.45,
+        zorder=7,
+        label="uniformity (1 − TV, %)",
+    )
+    ax2.set_ylabel("% outside vocab / uniformity (%)")
+    ax2.set_ylim(-2.0, 104.0)
+    ax2.tick_params(axis="y", labelsize=8.8)
 
-    handles = [l_tr, l_val, l_oov]
+    handles = [l_tr, l_val, l_oov, l_unif]
     leg = ax2.legend(
         handles, [h.get_label() for h in handles],
-        loc="upper right", frameon=True, facecolor="white", edgecolor="#CCCCCC",
-        framealpha=0.95, fontsize=8.3, handlelength=2.1,
+        loc="center right", bbox_to_anchor=(0.99, 0.48),
+        frameon=True, facecolor="white", edgecolor="#CCCCCC",
+        framealpha=0.95, fontsize=8.3, handlelength=2.2,
     )
     leg.legend_handles[0].set_alpha(0.75)
     leg.legend_handles[0].set_linewidth(1.5)
@@ -174,47 +155,10 @@ def main():
     fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
     plt.close(fig)
     buf.seek(0)
-    lc_img = Image.open(buf).convert("RGB").resize((pw, lc_h), Image.LANCZOS)
+    panel_img = Image.open(buf).convert("RGB").resize((pw, ph), Image.LANCZOS)
 
-    # --- 2. Generated word distribution bar chart (y=1598 .. 1832, height=234px) ---
-    bar_y0, bar_y1 = 1598, 1832
-    bar_h = bar_y1 - bar_y0
-    fig2 = plt.figure(figsize=(pw / dpi, bar_h / dpi), dpi=dpi, facecolor="white")
-    axb = fig2.add_axes([0.145, 0.215, 0.785, 0.625])
-    xs = np.arange(len(words))
-    axb.bar(xs, 100.0 * probs, width=0.62, color="#3B7EA1", edgecolor="#1E4B63", linewidth=0.7, zorder=3)
-    axb.axhline(100.0 / len(words), color="#D55E00", ls="--", lw=1.4, zorder=4, label="uniform (12.5%)")
-    axb.set_xticks(xs)
-    axb.set_xticklabels(words, fontsize=8.6)
-    axb.set_ylabel("gen. %", fontsize=8.8)
-    axb.set_ylim(0, 22.5)
-    axb.set_yticks([0, 10, 20])
-    axb.tick_params(axis="y", labelsize=8.3)
-    axb.grid(True, axis="y", alpha=0.25, zorder=0)
-    axb.spines["top"].set_visible(False)
-    axb.spines["right"].set_visible(False)
-    axb.set_title(
-        f"Generated word distribution  ($H / \\log_2 8$ = {h_norm:.2f})",
-        fontsize=9.1, pad=4,
-    )
-    axb.legend(loc="upper right", frameon=False, fontsize=8.0)
-
-    buf2 = io.BytesIO()
-    fig2.savefig(buf2, format="png", dpi=dpi, facecolor="white")
-    plt.close(fig2)
-    buf2.seek(0)
-    bar_img = Image.open(buf2).convert("RGB").resize((pw, bar_h), Image.LANCZOS)
-
-    # Composite cleanly onto white Panel C area
     out = base.copy()
-    white_box = Image.new("RGB", (pw + 15, H - lc_y0), (255, 255, 255))
-    out.paste(white_box, (x0, lc_y0))
-    out.paste(lc_img, (x0, lc_y0))
-    # Place compacted before/after snippet centered between lc and bar chart
-    gen_y = lc_y1 + 12
-    out.paste(gen_resized, (x0 + 62, gen_y))
-    out.paste(bar_img, (x0, bar_y0))
-
+    out.paste(panel_img, (x0, y0))
     out.save(OUT_IMG, quality=95)
     print(f"Saved {OUT_IMG} ({OUT_IMG.stat().st_size // 1024} KB)")
 

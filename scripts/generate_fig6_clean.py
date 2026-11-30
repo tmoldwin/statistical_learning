@@ -25,7 +25,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v2.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v3.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -255,10 +255,11 @@ def main():
                     ax.axhline(oc, color=col_c, ls="--", lw=1.1, alpha=0.70, zorder=2)
 
             ax2 = ax.twinx()
-            # Word error (dashed grey)
-            ax2.fill_between(prog_grid, np.clip(we_m - we_s, 0, 1), np.clip(we_m + we_s, 0, 1),
+            # Word accuracy = 1 - word_err (dashed grey, rising 0 -> 1 alongside decoding & entropy)
+            wa_m = 1.0 - we_m
+            ax2.fill_between(prog_grid, np.clip(wa_m - we_s, 0, 1), np.clip(wa_m + we_s, 0, 1),
                              color="#888888", alpha=0.10, zorder=1)
-            ax2.plot(prog_grid, we_m, color="#777777", ls="--", lw=1.45, zorder=3)
+            ax2.plot(prog_grid, wa_m, color="#777777", ls="--", lw=1.55, zorder=3)
             # Word entropy H / log2 |V| (dotted black + subtle band)
             ax2.fill_between(prog_grid, np.clip(ent_mean - ent_std, 0, 1), np.clip(ent_mean + ent_std, 0, 1),
                              color="#222222", alpha=0.09, zorder=2)
@@ -271,7 +272,7 @@ def main():
                 ax2.tick_params(axis="y", length=0)
             else:
                 ax2.tick_params(axis="y", colors="#555555", labelsize=8.8)
-                ax2.set_ylabel("word err / norm. entropy", color="#444444", fontsize=9.0, labelpad=4)
+                ax2.set_ylabel("word acc. / norm. entropy", color="#444444", fontsize=9.0, labelpad=4)
 
             if row == 0:
                 ax.set_title(f"{title_prefix}  (n=25 vocabs, {n_curves} curves)", pad=6)
@@ -291,7 +292,7 @@ def main():
         Line2D([0], [0], color=FEATURE_COLORS[f], lw=2.2, label=FEATURE_LABELS[f])
         for f in FEATURES
     ] + [
-        Line2D([0], [0], color="#777777", lw=1.3, ls="--", label="DFA-state oracle / word err"),
+        Line2D([0], [0], color="#777777", lw=1.4, ls="--", label="DFA-state oracle / word acc."),
         Line2D([0], [0], color="#111111", lw=2.2, ls=":", label="word entropy ($H/\\log_2|\\mathcal{V}|$)"),
     ]
     fig.legend(

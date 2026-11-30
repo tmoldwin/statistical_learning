@@ -18,20 +18,12 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_points_and_loops_4x4.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
     ("r06", "DFA=15 · 4w", ["bet", "sake", "gleam", "cement"]),
     ("r11", "DFA=23 · 6w", ["ban", "hate", "mine", "steam", "faster", "talent"]),
-    (
-        "r26",
-        "DFA=30 · 14w",
-        [
-            "cat", "jar", "man", "tar", "hate", "mate", "sake",
-            "tank", "hound", "mister", "nation", "ration", "sister", "sought",
-        ],
-    ),
 ]
 SEEDS = [1, 2]
 
@@ -288,10 +280,8 @@ def main() -> None:
             )
             results[(col, seed)] = (pref_2d, cl_2d, cl_pos, words)
 
-    # 4 rows x 4 columns:
-    #   Rows 0-1 (Panel A): Averaged prefix states ONLY with flier callout labels (ALL prefixes!)
-    #   Rows 2-3 (Panel B): Long closed-loop trajectories ONLY (unlabeled)
-    fig, axes = plt.subplots(4, 4, figsize=(17.0, 15.2), constrained_layout=False)
+    # 4 rows x 3 columns: Seed 1 (rows 0-1: points above trajectories), Seed 2 (rows 2-3: points above trajectories)
+    fig, axes = plt.subplots(4, 3, figsize=(15.0, 14.8), constrained_layout=False)
     fig.patch.set_facecolor("white")
 
     for col, (run_id, title, words) in enumerate(VOCABS):
@@ -311,8 +301,8 @@ def main() -> None:
             x_w = xlim[1] - xlim[0]
             y_h = ylim[1] - ylim[0]
 
-            # --- Panel A (Rows 0-1): Points ONLY + EVERY prefix labeled via fliers ---
-            ax_top = axes[s_idx, col]
+            # --- Top row of seed pair (Row 0 for seed 1, Row 2 for seed 2): Points ONLY + EVERY prefix labeled ---
+            ax_top = axes[2 * s_idx, col]
             ax_top.set_facecolor("white")
             ax_top.grid(True, linestyle=":", alpha=0.32, linewidth=0.7)
             ax_top.set_xlim(xlim)
@@ -325,13 +315,10 @@ def main() -> None:
                 (anchors_data[:, 1] - ylim[0]) / y_h,
             ])
 
-            # Adjust font size & box dimensions based on prefix count so ALL prefixes fit with ZERO overlap
             if len(prefs) <= 18:
-                fsize, cw, bh = 7.6, 0.022, 0.056
-            elif len(prefs) <= 32:
-                fsize, cw, bh = 6.6, 0.0185, 0.048
+                fsize, cw, bh = 8.6, 0.023, 0.060
             else:
-                fsize, cw, bh = 5.4, 0.0145, 0.039
+                fsize, cw, bh = 7.6, 0.020, 0.052
 
             lbl_norm = place_flier_labels(anchors_norm, prefs, char_w=cw, box_h=bh, n_iters=420)
             lbl_data = np.column_stack([
@@ -381,17 +368,16 @@ def main() -> None:
             if s_idx == 0:
                 ax_top.set_title(f"{title}  ({len(prefs)} prefixes)", fontsize=11.5, fontweight="bold", pad=8)
             if col == 0:
-                ax_top.set_ylabel(f"seed {seed}\nPC2", fontsize=10.5, fontweight="bold")
+                ax_top.set_ylabel("prefix states\nPC2", fontsize=10, fontweight="bold")
             else:
                 ax_top.set_yticklabels([])
             ax_top.set_xticklabels([])
 
-            # --- Panel B (Rows 2-3): Long closed-loop trajectories ONLY (unlabeled!) ---
-            ax_bot = axes[2 + s_idx, col]
+            # --- Bottom row of seed pair (Row 1 for seed 1, Row 3 for seed 2): Long closed-loop trajectories ONLY ---
+            ax_bot = axes[2 * s_idx + 1, col]
             ax_bot.set_facecolor("white")
             ax_bot.grid(True, linestyle=":", alpha=0.32, linewidth=0.7)
 
-            # Use tighter bounds on B so trajectories fill the axes cleanly (same PCA basis!)
             bx_pad = 0.12 * (x_max - x_min + 1e-6)
             by_pad = 0.12 * (y_max - y_min + 1e-6)
             ax_bot.set_xlim(x_min - bx_pad, x_max + bx_pad)
@@ -416,7 +402,7 @@ def main() -> None:
             ax_bot.spines["top"].set_visible(False)
             ax_bot.spines["right"].set_visible(False)
             if col == 0:
-                ax_bot.set_ylabel(f"seed {seed}\nPC2", fontsize=10.5, fontweight="bold")
+                ax_bot.set_ylabel("closed-loop\nPC2", fontsize=10, fontweight="bold")
             else:
                 ax_bot.set_yticklabels([])
             if s_idx == 1:
@@ -424,23 +410,23 @@ def main() -> None:
             else:
                 ax_bot.set_xticklabels([])
 
-    fig.subplots_adjust(left=0.06, right=0.988, top=0.920, bottom=0.095, wspace=0.10, hspace=0.14)
+    fig.subplots_adjust(left=0.072, right=0.988, top=0.920, bottom=0.095, wspace=0.11, hspace=0.12)
     for r in (2, 3):
-        for c in range(4):
+        for c in range(3):
             pos = axes[r, c].get_position()
             axes[r, c].set_position([pos.x0, pos.y0 - 0.036, pos.width, pos.height])
 
     fig.text(0.014, 0.984, "A", fontsize=19, fontweight="bold", va="top")
     fig.text(
         0.040, 0.981,
-        "Averaged prefix states (every prefix labeled with callout fliers; dot/border color = position from word start, dark teal = word end)",
-        fontsize=12.5, fontweight="bold", va="top", color="#222",
+        "Seed 1: averaged prefix states (top) directly above 160-step closed-loop trajectories (bottom)",
+        fontsize=12.8, fontweight="bold", va="top", color="#222",
     )
-    fig.text(0.014, 0.485, "B", fontsize=19, fontweight="bold", va="top")
+    fig.text(0.014, 0.486, "B", fontsize=19, fontweight="bold", va="top")
     fig.text(
-        0.040, 0.482,
-        "Long closed-loop rollouts (160 steps, unlabeled; arrows colored by position from word start in the same PCA plane)",
-        fontsize=12.5, fontweight="bold", va="top", color="#222",
+        0.040, 0.483,
+        "Seed 2 (independent initialization): averaged prefix states (top) directly above 160-step closed-loop trajectories (bottom)",
+        fontsize=12.8, fontweight="bold", va="top", color="#222",
     )
 
     handles = [

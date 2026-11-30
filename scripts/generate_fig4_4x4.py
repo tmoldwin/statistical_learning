@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_big.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_repeats.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
@@ -113,7 +113,7 @@ def teacher_force_prefixes(model: dict, words: list[str], n_words_stream: int = 
                 prefix_states.setdefault(pref, []).append(h.copy())
                 all_h.append(h.copy())
     mean_prefix = {p: np.mean(vs, axis=0) for p, vs in prefix_states.items()}
-    return mean_prefix, np.asarray(all_h)
+    return mean_prefix, prefix_states, np.asarray(all_h)
 
 
 def closed_loop_rollout(model: dict, n_steps: int = 160, seed: int = 0, temperature: float = 0.85):
@@ -144,6 +144,8 @@ def closed_loop_rollout(model: dict, n_steps: int = 160, seed: int = 0, temperat
     gen_str = "".join(chars_gen)
     sorted_words = sorted(words, key=len, reverse=True)
     pos_from_start = [-1] * len(gen_str)
+    word_trajs: dict[str, list[np.ndarray]] = {}
+    hs_arr = np.asarray(hs)
     i = 0
     while i < len(gen_str):
         matched = False
@@ -151,14 +153,29 @@ def closed_loop_rollout(model: dict, n_steps: int = 160, seed: int = 0, temperat
             if gen_str.startswith(w, i):
                 for k in range(len(w)):
                     pos_from_start[i + k] = k
+                word_trajs.setdefault(w, []).append(hs_arr[i : i + len(w)].reshape(-1))
                 i += len(w)
                 matched = True
                 break
         if not matched:
             i += 1
 
+    # Mean pairwise cosine similarity across repeated occurrences of the same word in full H-D space
+    pair_cos = []
+    total_words = 0
+    for w, trajs in word_trajs.items():
+        total_words += len(trajs)
+        if len(trajs) >= 2:
+            M = np.vstack(trajs)
+            norms = np.linalg.norm(M, axis=1, keepdims=True)
+            U = M / np.where(norms < 1e-12, 1.0, norms)
+            C = U @ U.T
+            iu, ju = np.triu_indices(len(trajs), k=1)
+            pair_cos.extend(C[iu, ju].tolist())
+    repeat_cos = float(np.mean(pair_cos)) if pair_cos else float("nan")
+
     valid_frac = sum(p >= 0 for p in pos_from_start) / max(1, len(pos_from_start))
-    return np.asarray(hs), pos_from_start, valid_frac
+    return hs_arr, pos_from_start, valid_frac, repeat_cos, total_words
 
 
 def place_flier_labels(
@@ -268,17 +285,19 @@ def main() -> None:
         ).read_text(encoding="utf-8").strip()
         for seed in SEEDS:
             model = train_rnn(txt, words, seed=seed, hidden_size=100)
-            mean_pref, all_h = teacher_force_prefixes(model, words, seed=seed)
+            mean_pref, raw_pref_states, all_h = teacher_force_prefixes(model, words, seed=seed)
             pca = PCA(n_components=2).fit(all_h)
             pref_2d = {p: pca.transform(v[None, :])[0] for p, v in mean_pref.items()}
-            cl_h, cl_pos, vfrac = closed_loop_rollout(model, n_steps=160, seed=seed)
+            raw_pref_2d = {p: pca.transform(np.asarray(vs)) for p, vs in raw_pref_states.items()}
+            cl_h, cl_pos, vfrac, repeat_cos, total_w = closed_loop_rollout(model, n_steps=160, seed=seed)
             cl_2d = pca.transform(cl_h)
             print(
                 f"  {run_id} ({title}) seed {seed}: {len(pref_2d)} prefixes, "
-                f"closed-loop valid={vfrac:.1%}, EVR={pca.explained_variance_ratio_.sum():.1%}",
+                f"closed-loop valid={vfrac:.1%}, repeat_cos={repeat_cos:.3f} ({total_w} words), "
+                f"EVR={pca.explained_variance_ratio_.sum():.1%}",
                 flush=True,
             )
-            results[(col, seed)] = (pref_2d, cl_2d, cl_pos, words)
+            results[(col, seed)] = (pref_2d, raw_pref_2d, cl_2d, cl_pos, words, repeat_cos, total_w)
 
     # 4 rows x 3 columns: Seed 1 (rows 0-1: points above trajectories), Seed 2 (rows 2-3: points above trajectories)
     fig, axes = plt.subplots(4, 3, figsize=(15.0, 14.8), constrained_layout=False)
@@ -286,7 +305,7 @@ def main() -> None:
 
     for col, (run_id, title, words) in enumerate(VOCABS):
         for s_idx, seed in enumerate(SEEDS):
-            pref_2d, cl_2d, cl_pos, wlist = results[(col, seed)]
+            pref_2d, raw_pref_2d, cl_2d, cl_pos, wlist, repeat_cos, total_w = results[(col, seed)]
             word_set = set(wlist)
 
             # Shared PCA bounds per (col, seed) with generous padding so flier labels sit cleanly around the cloud
@@ -333,6 +352,14 @@ def main() -> None:
                 pos_idx = len(p) - 1
                 dot_col = "#3a575c" if is_word else POS_COLORS[min(pos_idx, len(POS_COLORS) - 1)]
 
+                # Translucent individual-repeat cloud showing tight clustering across repeated word occurrences
+                pts_rep = raw_pref_2d[p]
+                if len(pts_rep) > 35:
+                    pts_rep = pts_rep[:35]
+                ax_top.scatter(
+                    pts_rep[:, 0], pts_rep[:, 1],
+                    s=10, color=dot_col, alpha=0.20, edgecolors="none", zorder=2,
+                )
                 ax_top.scatter(
                     xy[0], xy[1],
                     s=36 if is_word else 24,
@@ -399,6 +426,14 @@ def main() -> None:
                         POS_COLORS[c_idx], lw=1.45, alpha=0.58, arrow_size=9.5, zorder=2,
                     )
 
+            ax_bot.text(
+                0.97, 0.04,
+                f"repeat cos = {repeat_cos:.2f} ({total_w} words)",
+                transform=ax_bot.transAxes, ha="right", va="bottom",
+                fontsize=9.2, fontweight="medium", color="#222222",
+                bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#cccccc", alpha=0.90),
+                zorder=8,
+            )
             ax_bot.spines["top"].set_visible(False)
             ax_bot.spines["right"].set_visible(False)
             if col == 0:

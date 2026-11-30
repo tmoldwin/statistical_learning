@@ -24,7 +24,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v3.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v4.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -278,9 +278,6 @@ def main():
             ax2.fill_between(prog_grid, np.clip(wa_m - we_se, 0, 1), np.clip(wa_m + we_se, 0, 1),
                              color="#222222", alpha=0.10, zorder=1)
             ax2.plot(prog_grid, wa_m, color="#111111", ls=":", lw=2.2, zorder=5)
-            ax2.fill_between(prog_grid, np.clip(unif_mean - unif_se, 0, 1), np.clip(unif_mean + unif_se, 0, 1),
-                             color="#4B3B99", alpha=0.11, zorder=2)
-            ax2.plot(prog_grid, unif_mean, color="#4B3B99", ls=":", lw=2.2, zorder=6)
 
             ax2.set_ylim(-0.04, 1.05)
             ax2.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
@@ -289,7 +286,7 @@ def main():
                 ax2.tick_params(axis="y", length=0)
             else:
                 ax2.tick_params(axis="y", colors="#333333", labelsize=8.8)
-                ax2.set_ylabel("word acc. / 1 − TV(P, U)", color="#333333", fontsize=9.0, labelpad=4)
+                ax2.set_ylabel("word accuracy", color="#333333", fontsize=9.0, labelpad=4)
 
             if row == 0:
                 ax.set_title(f"{title_prefix}  (n=25 vocabs, {n_curves} curves)", pad=6)
@@ -313,7 +310,6 @@ def main():
         Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="DFA-state oracle (0.0)"),
         Line2D([0], [0], color="#444444", marker="*", markersize=8.5, ls="None", label="all 100 PCs (full H)"),
         Line2D([0], [0], color="#111111", lw=2.2, ls=":", label="word accuracy (1 − word err)"),
-        Line2D([0], [0], color="#4B3B99", lw=2.2, ls=":", label="uniformity similarity (1 − TV(P, U))"),
     ]
     fig.legend(
         handles=feat_handles,
@@ -330,11 +326,11 @@ def main():
         handles=ref_handles,
         loc="lower center",
         bbox_to_anchor=(0.50, 0.008),
-        ncol=4,
+        ncol=3,
         frameon=False,
-        fontsize=9.4,
+        fontsize=9.5,
         handlelength=2.0,
-        columnspacing=1.8,
+        columnspacing=2.2,
         handletextpad=0.5,
     )
 

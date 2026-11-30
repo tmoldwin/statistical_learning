@@ -440,9 +440,9 @@ if (-not $SkipPdf) {
     Push-Location $paperDir
     try {
         $tmpJob = "draft_tmp_" + [System.Diagnostics.Process]::GetCurrentProcess().Id
-        & pdflatex -interaction=nonstopmode -halt-on-error -jobname=$tmpJob draft.tex > $null
+        & pdflatex -interaction=nonstopmode -halt-on-error "-jobname=$tmpJob" draft.tex > $null
         if ($LASTEXITCODE -ne 0) { throw "pdflatex pass 1 failed (exit $LASTEXITCODE)" }
-        & pdflatex -interaction=nonstopmode -halt-on-error -jobname=$tmpJob draft.tex > $null
+        & pdflatex -interaction=nonstopmode -halt-on-error "-jobname=$tmpJob" draft.tex > $null
         if ($LASTEXITCODE -ne 0) { throw "pdflatex pass 2 failed (exit $LASTEXITCODE)" }
         Remove-Item -Force "$tmpJob.aux", "$tmpJob.log", "$tmpJob.out", draft.aux, draft.log, draft.out, draft_build.aux, draft_build.log, draft_build.out -ErrorAction SilentlyContinue
         try {

@@ -180,7 +180,7 @@ Having seen how static partial words cluster in state space, we next asked how w
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{figures/demo/fig_word_trajectories.jpg}
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{figures/demo/fig04_word_trajectories_4x4.jpg}
   \caption*{\textbf{Figure 4.} Words as recurring loops in neural state space across four mixed-length vocabularies: 2 words (\texttt{pet}, \texttt{mine}; DFA = 7), 3 words (\texttt{bat}, \texttt{pan}, \texttt{jar}; DFA = 8), 4 words (\texttt{bet}, \texttt{sake}, \texttt{gleam}, \texttt{cement}; DFA = 15), and 6 words (\texttt{ban}, \texttt{hate}, \texttt{mine}, \texttt{steam}, \texttt{faster}, \texttt{talent}; DFA = 23), trained from two independent random seeds (rows). \textbf{A (top two rows):} Averaged prefix states and directed word trajectories projected into 2D PCA space. \textbf{B (bottom two rows):} Long unlabeled closed-loop rollouts (160 steps) from the same models projected into the exact same PCA planes, with in-word transition arrows colored by position from word start (\texttt{pos 0 $\rightarrow$ 1} through \texttt{pos 4 $\rightarrow$ 5}) and dotted grey lines showing word-end returns to the next word start. Words trace directed loops anchored to a shared word-boundary hub with conserved transition topology across seeds, growing denser as minimal DFA complexity increases.}
 \end{figure}
 \subsection*{3.5 Learning speed, neural dimensionality, and readouts scale with minimal DFA size across 50 vocabularies}

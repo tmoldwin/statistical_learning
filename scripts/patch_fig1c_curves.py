@@ -24,7 +24,7 @@ from PIL import Image
 
 REPO = Path(r"c:\Code\statistical_learning")
 SRC_IMG = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning.jpg"
-OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_v4.jpg"
+OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_v5.jpg"
 
 
 def load_demo_npz():
@@ -73,8 +73,8 @@ def main():
     m_oov = 100.0 * np.asarray(npz["metric_word_error_frac"], dtype=float)
     words = [str(w) for w in npz["vocab_words"]]
     samples = [str(s) for s in npz["metric_rollout_samples"]]
-    m_unif = 100.0 * np.array([tv_similarity_to_uniform(s, words) for s in samples], dtype=float)
-    print(f"8-word uniformity (1-TV) over learning: start={m_unif[0]:.1f}%, iter200={m_unif[4]:.1f}%, final={m_unif[-1]:.1f}%, tail_mean={m_unif[-5:].mean():.1f}%")
+    m_tv = 100.0 * (1.0 - np.array([tv_similarity_to_uniform(s, words) for s in samples], dtype=float))
+    print(f"8-word TV distance from uniform over learning: start={m_tv[0]:.1f}%, iter200={m_tv[4]:.1f}%, final={m_tv[-1]:.1f}%, tail_mean={m_tv[-5:].mean():.1f}%")
 
     base = Image.open(SRC_IMG).convert("RGB")
     arr = np.asarray(base)
@@ -112,7 +112,7 @@ def main():
         label="val cross-entropy / char",
     )
 
-    ax1.set_title("Training: cross-entropy, validity & uniformity", pad=6)
+    ax1.set_title("Training: loss, word error & distribution error", pad=6)
     ax1.set_xlabel("iteration")
     ax1.set_ylabel("cross-entropy / char")
     ax1.set_xlim(0, float(loss_it[-1]) + 10)
@@ -129,22 +129,22 @@ def main():
         zorder=6,
         label="% chars outside vocab",
     )
-    ax2.plot(m_it, m_unif, color="white", lw=4.0, alpha=0.82, zorder=6)
+    ax2.plot(m_it, m_tv, color="white", lw=4.0, alpha=0.82, zorder=6)
     l_unif, = ax2.plot(
-        m_it, m_unif,
+        m_it, m_tv,
         color="#4B3B99", lw=2.4, ls=":", marker="s", markersize=3.0,
         markerfacecolor="#4B3B99", markeredgecolor="white", markeredgewidth=0.45,
         zorder=7,
-        label="uniformity (1 − TV, %)",
+        label="TV dist. from uniform (%)",
     )
-    ax2.set_ylabel("% outside vocab / uniformity (%)")
+    ax2.set_ylabel("% outside vocab / TV dist. (%)")
     ax2.set_ylim(-2.0, 104.0)
     ax2.tick_params(axis="y", labelsize=8.8)
 
     handles = [l_tr, l_val, l_oov, l_unif]
     leg = ax2.legend(
         handles, [h.get_label() for h in handles],
-        loc="center right", bbox_to_anchor=(0.99, 0.48),
+        loc="upper right",
         frameon=True, facecolor="white", edgecolor="#CCCCCC",
         framealpha=0.95, fontsize=8.3, handlelength=2.2,
     )

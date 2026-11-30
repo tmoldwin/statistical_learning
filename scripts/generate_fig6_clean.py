@@ -22,7 +22,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_paired_oracle.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -178,54 +178,75 @@ def main():
     gs_L = gridspec.GridSpec(2, 2, left=0.060, right=0.465, top=0.870, bottom=0.165, wspace=0.22, hspace=0.30)
     gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.945, top=0.870, bottom=0.165, wspace=0.24, hspace=0.30)
 
-    fig.text(0.060, 0.945, "A. Final readout relative to each vocab's DFA-state oracle (mean ± s.e.m.)",
+    fig.text(0.060, 0.945, "A. Final PCA readout: raw (top) & excess over DFA oracle (bottom)",
              fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
     fig.text(0.535, 0.945, "B. Early learning relative to DFA-state oracle (3 / 15 PCs)",
              fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
 
     ks = np.arange(1, 21)
 
-    # ================= LEFT 2x2 (A): Paired excess (Acc_cc - Oracle) vs # dims =================
+    # ================= LEFT 2x2 (A): Top = Raw PCA (no oracle); Bottom = Paired excess (Acc - Oracle) =================
     for col, (bname, plist, title) in enumerate([
         ("low", bin_low_panels, "DFA 4–29  (n=25)"),
         ("high", bin_high_panels, "DFA 29–49  (n=25)"),
     ]):
-        for row, (field, ylab) in enumerate([
-            ("by_k", "PCA\nAcc − DFA oracle"),
-            ("by_k_neurons", "random neurons\nAcc − DFA oracle"),
-        ]):
-            ax = fig.add_subplot(gs_L[row, col])
-            ax.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
-            for f in FEATURES:
-                col_c = FEATURE_COLORS[f]
-                curves = []
-                for p in plist:
-                    oc = task_oracles[p["task"]][f]
-                    fd = p["features"].get(f)
-                    if not fd or field not in fd or not np.isfinite(oc):
-                        continue
-                    ch = float(fd["chance"])
-                    raw_arr = np.asarray(fd[field], dtype=float)[:20]
-                    diff = np.array([chance_corr(v, ch) - oc for v in raw_arr], dtype=float)
-                    if len(diff) == 20:
-                        curves.append(diff)
-                if curves:
-                    ym, yse = mean_sem(np.asarray(curves, dtype=float))
-                    ax.fill_between(ks, ym - yse, ym + yse, color=col_c, alpha=0.18, zorder=3)
-                    ax.plot(ks, ym, color=col_c, lw=2.1, zorder=4)
+        # Row 0: Raw PCA chance-corrected decoding (no oracle lines!)
+        ax0 = fig.add_subplot(gs_L[0, col])
+        for f in FEATURES:
+            col_c = FEATURE_COLORS[f]
+            curves = []
+            for p in plist:
+                fd = p["features"].get(f)
+                if not fd or "by_k" not in fd:
+                    continue
+                ch = float(fd["chance"])
+                raw_arr = np.asarray(fd["by_k"], dtype=float)[:20]
+                cc = np.array([chance_corr(v, ch) for v in raw_arr], dtype=float)
+                if len(cc) == 20:
+                    curves.append(cc)
+            if curves:
+                ym, yse = mean_sem(np.asarray(curves, dtype=float))
+                ax0.fill_between(ks, np.clip(ym - yse, 0, 1), np.clip(ym + yse, 0, 1),
+                                 color=col_c, alpha=0.18, zorder=3)
+                ax0.plot(ks, ym, color=col_c, lw=2.1, zorder=4)
+        ax0.set_title(title, pad=6)
+        ax0.set_xticklabels([])
+        if col == 0:
+            ax0.set_ylabel("raw PCA\nchance-corr. acc.")
+        ax0.set_xlim(1, 20)
+        ax0.set_xticks([5, 10, 15, 20])
+        ax0.set_ylim(-0.04, 1.05)
+        ax0.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
+        ax0.grid(True, alpha=0.22)
 
-            if row == 0:
-                ax.set_title(title, pad=6)
-                ax.set_xticklabels([])
-            else:
-                ax.set_xlabel("# dims (k): PCs (top) / neurons (bottom)")
-            if col == 0:
-                ax.set_ylabel(ylab)
-            ax.set_xlim(1, 20)
-            ax.set_xticks([5, 10, 15, 20])
-            ax.set_ylim(-0.82, 0.42)
-            ax.set_yticks([-0.75, -0.50, -0.25, 0.00, 0.25])
-            ax.grid(True, alpha=0.22)
+        # Row 1: Paired excess (Acc_cc - DFA oracle) for PCA
+        ax1 = fig.add_subplot(gs_L[1, col])
+        ax1.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
+        for f in FEATURES:
+            col_c = FEATURE_COLORS[f]
+            curves = []
+            for p in plist:
+                oc = task_oracles[p["task"]][f]
+                fd = p["features"].get(f)
+                if not fd or "by_k" not in fd or not np.isfinite(oc):
+                    continue
+                ch = float(fd["chance"])
+                raw_arr = np.asarray(fd["by_k"], dtype=float)[:20]
+                diff = np.array([chance_corr(v, ch) - oc for v in raw_arr], dtype=float)
+                if len(diff) == 20:
+                    curves.append(diff)
+            if curves:
+                ym, yse = mean_sem(np.asarray(curves, dtype=float))
+                ax1.fill_between(ks, ym - yse, ym + yse, color=col_c, alpha=0.18, zorder=3)
+                ax1.plot(ks, ym, color=col_c, lw=2.1, zorder=4)
+        ax1.set_xlabel("# PCs (k)")
+        if col == 0:
+            ax1.set_ylabel("paired PCA\nAcc − DFA oracle")
+        ax1.set_xlim(1, 20)
+        ax1.set_xticks([5, 10, 15, 20])
+        ax1.set_ylim(-0.72, 0.40)
+        ax1.set_yticks([-0.50, -0.25, 0.00, 0.25])
+        ax1.grid(True, alpha=0.22)
 
     # ================= RIGHT 2x2 (B): Early learning paired excess + word acc + 1-TV =================
     for col, (bname, tset, title_prefix) in enumerate([

@@ -439,17 +439,23 @@ $pdfStatus = "skipped"
 if (-not $SkipPdf) {
     Push-Location $paperDir
     try {
-        & pdflatex -interaction=nonstopmode -halt-on-error -jobname=draft_build draft.tex > $null
+        $tmpJob = "draft_tmp_" + [System.Diagnostics.Process]::GetCurrentProcess().Id
+        & pdflatex -interaction=nonstopmode -halt-on-error -jobname=$tmpJob draft.tex > $null
         if ($LASTEXITCODE -ne 0) { throw "pdflatex pass 1 failed (exit $LASTEXITCODE)" }
-        & pdflatex -interaction=nonstopmode -halt-on-error -jobname=draft_build draft.tex > $null
+        & pdflatex -interaction=nonstopmode -halt-on-error -jobname=$tmpJob draft.tex > $null
         if ($LASTEXITCODE -ne 0) { throw "pdflatex pass 2 failed (exit $LASTEXITCODE)" }
-        Remove-Item -Force draft_build.aux, draft_build.log, draft_build.out, draft.aux, draft.log, draft.out -ErrorAction SilentlyContinue
+        Remove-Item -Force "$tmpJob.aux", "$tmpJob.log", "$tmpJob.out", draft.aux, draft.log, draft.out, draft_build.aux, draft_build.log, draft_build.out -ErrorAction SilentlyContinue
         try {
-            Move-Item -Force draft_build.pdf draft.pdf
+            Move-Item -Force "$tmpJob.pdf" draft.pdf
             $pdfInfo = Get-Item (Join-Path $paperDir "draft.pdf")
             $pdfStatus = "OK ($([math]::Round($pdfInfo.Length / 1MB, 2)) MB)"
         } catch {
-            $pdfStatus = "LOCKED (draft.pdf open in viewer; updated draft_build.pdf instead)"
+            try {
+                Move-Item -Force "$tmpJob.pdf" draft_build.pdf
+                $pdfStatus = "LOCKED (draft.pdf open; updated draft_build.pdf)"
+            } catch {
+                $pdfStatus = "LOCKED (saved as $tmpJob.pdf)"
+            }
         }
     } finally {
         Pop-Location

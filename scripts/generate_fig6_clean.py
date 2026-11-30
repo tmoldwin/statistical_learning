@@ -25,7 +25,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v5.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v6.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -178,13 +178,17 @@ def main():
         "axes.titlesize": 10.2,
     })
 
-    fig = plt.figure(figsize=(16.2, 7.15), facecolor="white")
-    gs_L = gridspec.GridSpec(2, 2, left=0.055, right=0.465, top=0.870, bottom=0.165, wspace=0.22, hspace=0.30)
-    gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.950, top=0.870, bottom=0.165, wspace=0.24, hspace=0.30)
+    fig = plt.figure(figsize=(16.2, 10.3), facecolor="white")
+    gs_L = gridspec.GridSpec(2, 2, left=0.055, right=0.465, top=0.915, bottom=0.415, wspace=0.22, hspace=0.28)
+    gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.950, top=0.915, bottom=0.415, wspace=0.24, hspace=0.28)
+    gs_CL = gridspec.GridSpec(1, 2, left=0.055, right=0.465, top=0.305, bottom=0.110, wspace=0.22)
+    gs_CR = gridspec.GridSpec(1, 2, left=0.535, right=0.950, top=0.305, bottom=0.110, wspace=0.24)
 
-    fig.text(0.055, 0.945, "A. Final readout vs # dimensions (PCA / random neurons)",
+    fig.text(0.055, 0.968, "A. Final readout vs # dimensions (PCA / random neurons)",
              fontsize=12.5, fontweight="bold", ha="left", va="center", color="#111111")
-    fig.text(0.535, 0.945, "B. Readout & word uniformity over early learning (3 / 15 PCs)",
+    fig.text(0.535, 0.968, "B. Readout & word uniformity over early learning (3 / 15 PCs)",
+             fontsize=12.5, fontweight="bold", ha="left", va="center", color="#111111")
+    fig.text(0.055, 0.348, "C. Within- and between-label cosine similarity over early learning",
              fontsize=12.5, fontweight="bold", ha="left", va="center", color="#111111")
 
     ks = np.arange(1, 21)
@@ -288,6 +292,83 @@ def main():
             ax.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
             ax.grid(True, alpha=0.22)
 
+    # ================= ROW 3 (C): Within- & Between-label cosine over early learning =================
+    cos_data = json.loads((SCRATCH / "cosine_over_learning.json").read_text(encoding="utf-8"))
+
+    def agg_cosine(task_set, kind: str):
+        feat_curves = {f: [] for f in FEATURES}
+        for run in cos_data["runs"]:
+            if run["task"] not in task_set:
+                continue
+            snaps = sorted(run["snaps"], key=lambda s: float(s["progress"]))
+            ps = np.array([float(s["progress"]) for s in snaps], dtype=float)
+            if len(ps) < 2:
+                continue
+            for f in FEATURES:
+                ys = np.array([
+                    np.nan if s[kind].get(f) is None else float(s[kind][f])
+                    for s in snaps
+                ], dtype=float)
+                m = np.isfinite(ys)
+                if np.count_nonzero(m) >= 2:
+                    feat_curves[f].append(np.interp(prog_grid, ps[m], ys[m]))
+        stats = {}
+        for f in FEATURES:
+            if feat_curves[f]:
+                a = np.asarray(feat_curves[f], dtype=float)
+                stats[f] = (np.nanmean(a, axis=0), np.nanstd(a, axis=0))
+        return stats
+
+    # Left pair (under A): Within-label cosine (DFA 4-29, DFA 29-49)
+    for col, (tset, title) in enumerate([
+        (low_tasks, "Within-label · DFA 4–29"),
+        (high_tasks, "Within-label · DFA 29–49"),
+    ]):
+        ax = fig.add_subplot(gs_CL[0, col])
+        stats = agg_cosine(tset, "within")
+        for f in FEATURES:
+            if f not in stats:
+                continue
+            col_c = FEATURE_COLORS[f]
+            ym, ys = stats[f]
+            ax.fill_between(prog_grid, ym - ys, ym + ys, color=col_c, alpha=0.14, zorder=2)
+            ax.plot(prog_grid, ym, color=col_c, lw=2.0, zorder=4)
+        ax.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
+        ax.set_title(title, pad=6)
+        ax.set_xlabel("progress")
+        if col == 0:
+            ax.set_ylabel("within-label cosine")
+        ax.set_xlim(0.0, 0.21)
+        ax.set_xticks([0.00, 0.05, 0.10, 0.15, 0.20])
+        ax.set_ylim(-0.22, 1.02)
+        ax.set_yticks([-0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        ax.grid(True, alpha=0.22)
+
+    # Right pair (under B): Between-label cosine (DFA 4-29, DFA 29-49)
+    for col, (tset, title) in enumerate([
+        (low_tasks, "Between-label · DFA 4–29"),
+        (high_tasks, "Between-label · DFA 29–49"),
+    ]):
+        ax = fig.add_subplot(gs_CR[0, col])
+        stats = agg_cosine(tset, "between")
+        for f in FEATURES:
+            if f not in stats:
+                continue
+            col_c = FEATURE_COLORS[f]
+            ym, ys = stats[f]
+            ax.fill_between(prog_grid, ym - ys, ym + ys, color=col_c, alpha=0.14, zorder=2)
+            ax.plot(prog_grid, ym, color=col_c, lw=2.0, zorder=4)
+        ax.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
+        ax.set_title(title, pad=6)
+        ax.set_xlabel("progress")
+        if col == 0:
+            ax.set_ylabel("between-label cosine")
+        ax.set_xlim(0.0, 0.21)
+        ax.set_xticks([0.00, 0.05, 0.10, 0.15, 0.20])
+        ax.set_ylim(-0.22, 0.28)
+        ax.set_yticks([-0.2, -0.1, 0.0, 0.1, 0.2])
+        ax.grid(True, alpha=0.22)
+
     # Shared two-row bottom legend: Row 1 = 5 lexical features; Row 2 = oracle + behavioral curves (separate!)
     feat_handles = [
         Line2D([0], [0], color=FEATURE_COLORS[f], lw=2.2, label=FEATURE_LABELS[f])
@@ -301,7 +382,7 @@ def main():
     fig.legend(
         handles=feat_handles,
         loc="lower center",
-        bbox_to_anchor=(0.50, 0.048),
+        bbox_to_anchor=(0.50, 0.036),
         ncol=5,
         frameon=False,
         fontsize=9.8,
@@ -312,7 +393,7 @@ def main():
     fig.legend(
         handles=ref_handles,
         loc="lower center",
-        bbox_to_anchor=(0.50, 0.008),
+        bbox_to_anchor=(0.50, 0.006),
         ncol=3,
         frameon=False,
         fontsize=9.6,

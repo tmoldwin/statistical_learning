@@ -25,7 +25,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v4.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v5.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -56,8 +56,10 @@ def chance_corr(acc: float, chance: float) -> float:
     return (acc - chance) / (1.0 - chance)
 
 
-def entropy_from_stream(stream: str, words: list[str]) -> float:
-    if len(words) < 2:
+def tv_similarity_to_uniform(stream: str, words: list[str]) -> float:
+    """Total variation similarity 1 - TV(P_gen, U) = sum_w min(P_gen(w), 1/|V|)."""
+    K = len(words)
+    if K < 2:
         return np.nan
     sorted_words = sorted(words, key=len, reverse=True)
     counts = Counter()
@@ -77,12 +79,11 @@ def entropy_from_stream(stream: str, words: list[str]) -> float:
     if total == 0:
         return 0.0
     probs = np.array([counts[w] / total for w in words], dtype=float)
-    nz = probs[probs > 0]
-    h_bits = -float(np.sum(nz * np.log2(nz)))
-    return h_bits / np.log2(len(words))
+    u = 1.0 / K
+    return 1.0 - 0.5 * float(np.sum(np.abs(probs - u)))
 
 
-def compute_entropy_curves(prog_grid: np.ndarray):
+def compute_uniformity_curves(prog_grid: np.ndarray):
     runs = list(vmd.iter_runs())
     out = {}
     for bname, pred in [("low", lambda d: d < 29), ("high", lambda d: d >= 29)]:
@@ -99,8 +100,8 @@ def compute_entropy_curves(prog_grid: np.ndarray):
             iters = np.asarray(npz["metric_iterations"], dtype=float)
             samples = [str(s) for s in npz["metric_rollout_samples"]]
             prog = iters / max(iters[-1], 1.0)
-            h_vals = np.array([entropy_from_stream(s, r["words"]) for s in samples], dtype=float)
-            curves.append(np.interp(prog_grid, prog, h_vals))
+            vals = np.array([tv_similarity_to_uniform(s, r["words"]) for s in samples], dtype=float)
+            curves.append(np.interp(prog_grid, prog, vals))
         arr = np.asarray(curves, dtype=float)
         out[bname] = (np.nanmean(arr, axis=0), np.nanstd(arr, axis=0))
     return out
@@ -128,7 +129,7 @@ def main():
 
     # Early learning progress grid (0.00 -> 0.21)
     prog_grid = np.linspace(0.0, 0.21, 15)
-    ent_curves = compute_entropy_curves(prog_grid)
+    unif_curves = compute_uniformity_curves(prog_grid)
 
     # Aggregate learning_decode_by_dfa runs into the same two bins
     low_tasks = {p["task"] for p in bin_low_panels}
@@ -235,7 +236,7 @@ def main():
         ("low", low_tasks, "DFA 4–29"),
         ("high", high_tasks, "DFA 29–49"),
     ]):
-        ent_mean, ent_std = ent_curves[bname]
+        unif_mean, unif_std = unif_curves[bname]
         for row, (pc_key, ylab) in enumerate([
             ("pc3", "3 PCs\nchance-corr. acc."),
             ("pc15", "15 PCs\nchance-corr. acc."),
@@ -260,10 +261,10 @@ def main():
             ax2.fill_between(prog_grid, np.clip(wa_m - we_s, 0, 1), np.clip(wa_m + we_s, 0, 1),
                              color="#222222", alpha=0.09, zorder=1)
             ax2.plot(prog_grid, wa_m, color="#111111", ls=":", lw=2.3, zorder=5)
-            # Word entropy H / log2 |V| (dotted deep indigo, distinct from all feature colors & word acc)
-            ax2.fill_between(prog_grid, np.clip(ent_mean - ent_std, 0, 1), np.clip(ent_mean + ent_std, 0, 1),
+            # Similarity to uniform training dist: 1 - TV(P_gen, U) (dotted deep indigo)
+            ax2.fill_between(prog_grid, np.clip(unif_mean - unif_std, 0, 1), np.clip(unif_mean + unif_std, 0, 1),
                              color="#4B3B99", alpha=0.10, zorder=2)
-            ax2.plot(prog_grid, ent_mean, color="#4B3B99", ls=":", lw=2.3, zorder=6)
+            ax2.plot(prog_grid, unif_mean, color="#4B3B99", ls=":", lw=2.3, zorder=6)
 
             ax2.set_ylim(-0.04, 1.05)
             ax2.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
@@ -272,7 +273,7 @@ def main():
                 ax2.tick_params(axis="y", length=0)
             else:
                 ax2.tick_params(axis="y", colors="#333333", labelsize=8.8)
-                ax2.set_ylabel("word acc. / norm. entropy", color="#333333", fontsize=9.0, labelpad=4)
+                ax2.set_ylabel("word acc. / 1 − TV(P, U)", color="#333333", fontsize=9.0, labelpad=4)
 
             if row == 0:
                 ax.set_title(f"{title_prefix}  (n=25 vocabs, {n_curves} curves)", pad=6)
@@ -295,7 +296,7 @@ def main():
     ref_handles = [
         Line2D([0], [0], color="#777777", lw=1.3, ls="--", label="DFA-state oracle (colored per feature)"),
         Line2D([0], [0], color="#111111", lw=2.3, ls=":", label="word accuracy (1 − word err)"),
-        Line2D([0], [0], color="#4B3B99", lw=2.3, ls=":", label="word entropy ($H/\\log_2|\\mathcal{V}|$)"),
+        Line2D([0], [0], color="#4B3B99", lw=2.3, ls=":", label="uniformity similarity (1 − TV(P, U))"),
     ]
     fig.legend(
         handles=feat_handles,

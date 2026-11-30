@@ -1,5 +1,8 @@
-"""Patch Figure 3B (center: top-k PCA; right: random neurons) to use a clean broken x-axis (1..20 // 50 star)
-matching Figure 6A, with all 5 full-H=50 stars vertically aligned at x=50 instead of staggered horizontally.
+"""Patch ALL THREE panels of Figure 3B to show SEED 1 ONLY (matching Figure 3A's seed 1 PCA):
+  - Left: Pairwise within / between / shuffle L2 distances on seed 1 (no multi-seed bars).
+  - Center: top-k PCA on seed 1 (deterministic curves, k=1..20 // 50 star, NO error bands/bars).
+  - Right: random neurons on seed 1 (mean +/- s.d. across 30 random neuron draws for k=1..20;
+           deterministic star at full H=50 with NO error bar).
 """
 
 from __future__ import annotations
@@ -17,10 +20,19 @@ from PIL import Image
 
 REPO = Path(r"c:\Code\statistical_learning")
 SRC_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v3.jpg"
-OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v4.jpg"
+OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v5.jpg"
 DEC_JSON = REPO / "experiments" / "eight_word_ate_at_demo_ns" / "rnn" / "plots" / "decoding" / "decoding_with_word_seed_mean.json"
+SEP_JSON = REPO / "experiments" / "eight_word_ate_at_demo_ns" / "rnn" / "plots" / "separation" / "20_feature_separation_summary_condensed.json"
 
 FEATURES = ("char", "dfa", "position", "position_from_end", "word")
+BAR_ORDER = ("dfa", "char", "position", "position_from_end", "word")
+BAR_LABELS = {
+    "dfa": "DFA",
+    "char": "char",
+    "position": "pos begin",
+    "position_from_end": "pos end",
+    "word": "word",
+}
 FEATURE_COLORS = {
     "char": "#E69F00",
     "dfa": "#0072B2",
@@ -37,74 +49,101 @@ def chance_corr(acc: float, chance: float) -> float:
 
 
 def main():
-    d = json.loads(DEC_JSON.read_text(encoding="utf-8"))
-    seed_panels = list(d["panels"].values())
+    dec = json.loads(DEC_JSON.read_text(encoding="utf-8"))
+    p1 = dec["panels"]["1"]  # SEED 1 ONLY (matches Figure 3A!)
+    sep = json.loads(SEP_JSON.read_text(encoding="utf-8"))
 
     base = Image.open(SRC_IMG).convert("RGB")
     W, H = base.size
-    print(f"Base Fig 3 size: {W} x {H}")
 
-    # In fig03_pca_and_decoding_v3.jpg (1860 x 1707), Row B sits below the legend (~y=1185..1700),
-    # with the bar plot on the left (x=0..615) and the two decoding panels on x=625..1855.
-    x0, x1 = 625, 1852
-    y0, y1 = 1185, 1695
+    # Replace the entire Row B chart area below the legend (keep B letter and legend untouched)
+    x0, x1 = 42, 1852
+    y0, y1 = 1185, 1698
     pw, ph = x1 - x0, y1 - y0
     dpi = 200
 
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
         "axes.linewidth": 0.9,
-        "xtick.labelsize": 7.8,
-        "ytick.labelsize": 7.8,
-        "axes.labelsize": 8.4,
-        "axes.titlesize": 9.4,
+        "xtick.labelsize": 8.0,
+        "ytick.labelsize": 8.0,
+        "axes.labelsize": 8.6,
+        "axes.titlesize": 9.5,
     })
 
     fig = plt.figure(figsize=(pw / dpi, ph / dpi), dpi=dpi, facecolor="white")
-    gs = gridspec.GridSpec(1, 2, left=0.095, right=0.965, top=0.875, bottom=0.205, wspace=0.28)
+    gs = gridspec.GridSpec(1, 3, left=0.055, right=0.980, top=0.875, bottom=0.205, wspace=0.27)
 
+    # ================= PANEL B1: Pairwise within / between / shuffle L2 distances (seed 1) =================
+    ax0 = fig.add_subplot(gs[0, 0])
+    xs = np.arange(len(BAR_ORDER))
+    bw = 0.26
+    for i, f in enumerate(BAR_ORDER):
+        col = FEATURE_COLORS[f]
+        w_val = float(sep["pairwise_within_median"][f])
+        b_val = float(sep["pairwise_between_median"][f])
+        s_val = float(sep["shuffle_pairwise_within_median"][f])
+        ax0.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor=col, lw=0.6, zorder=3)
+        ax0.bar(i, b_val, width=bw, color=col, alpha=0.45, edgecolor=col, lw=0.6, zorder=3)
+        ax0.bar(i + bw, s_val, width=bw, color=col, alpha=0.20, edgecolor=col, lw=0.7, hatch="//", zorder=3)
+
+    # Compact legend matching original style
+    from matplotlib.patches import Patch
+    bar_leg = [
+        Patch(facecolor="#444444", alpha=0.95, edgecolor="#444444", label="within"),
+        Patch(facecolor="#444444", alpha=0.45, edgecolor="#444444", label="between"),
+        Patch(facecolor="#444444", alpha=0.20, edgecolor="#444444", hatch="//", label="shuffle within"),
+    ]
+    ax0.legend(handles=bar_leg, loc="upper left", frameon=True, facecolor="white",
+               edgecolor="#DDDDDD", fontsize=6.8, handlelength=1.4, borderpad=0.35)
+    ax0.set_title("Pairwise within / between / shuffle\n(seed 1, n=27 prefixes)", fontsize=8.6, pad=5)
+    ax0.set_ylabel("L2 distance (hidden state)")
+    ax0.set_xticks(xs)
+    ax0.set_xticklabels([BAR_LABELS[f] for f in BAR_ORDER], rotation=35, ha="right")
+    ax0.set_ylim(0, 10.6)
+    ax0.grid(True, axis="y", alpha=0.22, zorder=0)
+
+    # ================= PANELS B2 & B3: top-k PCA & random neurons (seed 1, broken axis 1..20 // 50) =================
     ks = np.arange(1, 21)
     x_full = 23.8
 
-    for col, (field, full_field, title, xlabel) in enumerate([
-        ("by_k", "full_hidden", "top-k PCA", "# PCs  |  ★ = full (50)"),
-        ("by_k_neurons", "full_hidden_neurons", "random neurons", "# neurons  |  ★ = full (50)  |  30 draws/seed"),
+    for col, (field, full_field, std_field, title, xlabel) in enumerate([
+        ("by_k", "full_hidden", None, "top-k PCA (seed 1)", "# PCs  |  ★ = full (50)"),
+        ("by_k_neurons", "full_hidden_neurons", "by_k_neurons_std", "random neurons (seed 1)", "# neurons  |  ★ = full (50)  |  30 draws"),
     ]):
-        ax = fig.add_subplot(gs[0, col])
+        ax = fig.add_subplot(gs[0, col + 1])
 
-        # Draw DFA-state oracles (mean across 6 seeds)
+        # Seed-1 DFA-state oracles
         for f in FEATURES:
             if f == "dfa":
                 continue
-            ocs = [float(p["features"][f]["dfa_oracle_cc"]) for p in seed_panels if f in p["features"]]
-            if ocs:
-                ax.axhline(float(np.mean(ocs)), color=FEATURE_COLORS[f], ls="--", lw=1.1, alpha=0.75, zorder=2)
+            oc = float(p1["features"][f]["dfa_oracle_cc"])
+            ax.axhline(oc, color=FEATURE_COLORS[f], ls="--", lw=1.1, alpha=0.75, zorder=2)
 
         for f in FEATURES:
             col_c = FEATURE_COLORS[f]
-            curves, fulls = [], []
-            for p in seed_panels:
-                fd = p["features"][f]
-                ch = float(fd["null_chance"])
-                raw = np.asarray(fd[field], dtype=float)[:20]
-                curves.append(np.array([chance_corr(v, ch) for v in raw], dtype=float))
-                fulls.append(chance_corr(float(fd[full_field]), ch))
-            arr = np.asarray(curves, dtype=float)
-            ym, ys = np.nanmean(arr, axis=0), np.nanstd(arr, axis=0)
-            ax.fill_between(ks, np.clip(ym - ys, -0.02, 1.02), np.clip(ym + ys, -0.02, 1.02),
-                            color=col_c, alpha=0.18, zorder=3)
+            fd = p1["features"][f]
+            ch = float(fd["null_chance"])
+            raw = np.asarray(fd[field], dtype=float)[:20]
+            ym = np.array([chance_corr(v, ch) for v in raw], dtype=float)
+
+            # Only shade random-neuron draw s.d. on Panel B3; Panel B2 (PCA) is deterministic on seed 1!
+            if std_field is not None and std_field in fd:
+                raw_sd = np.asarray(fd[std_field], dtype=float)[:20]
+                ys = raw_sd / (1.0 - ch)
+                ax.fill_between(ks, np.clip(ym - ys, -0.02, 1.02), np.clip(ym + ys, -0.02, 1.02),
+                                color=col_c, alpha=0.18, zorder=3)
+
             ax.plot(ks, ym, color=col_c, lw=2.2, zorder=4)
 
-            fm, fs = float(np.mean(fulls)), float(np.std(fulls))
+            fm = chance_corr(float(fd[full_field]), ch)
             ax.plot([20, x_full], [ym[-1], fm], color=col_c, ls=":", lw=1.05, alpha=0.60, zorder=3)
-            ax.errorbar(
-                [x_full], [fm], yerr=[fs],
-                fmt="*", markersize=9.5, color=col_c, ecolor=col_c,
-                elinewidth=1.2, capsize=2.4, markeredgecolor="white", markeredgewidth=0.4,
+            ax.scatter(
+                [x_full], [fm],
+                marker="*", s=92, color=col_c, edgecolors="white", linewidths=0.4,
                 zorder=6,
             )
 
-        # Clean vertical axis-break cue between 20 and 50
         ax.axvline(21.9, color="#DDDDDD", ls="-", lw=3.8, zorder=1)
         ax.text(21.9, -0.04, "//", ha="center", va="center", fontsize=8.0,
                 fontweight="bold", color="#555555", clip_on=False, zorder=8)

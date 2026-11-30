@@ -71,7 +71,7 @@ Here, we explore a third, biologically grounded possibility: that statistical le
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{figures/demo/fig01_dfa_rnn_learning.jpg}
+  \includegraphics[width=\textwidth,height=0.70\textheight,keepaspectratio]{figures/demo/fig01_dfa_rnn_learning_v2.jpg}
   \caption*{\textbf{Figure 1.} Theoretical framework, model architecture, and unsupervised word acquisition. \textbf{A:} Two mixed-length vocabularies matched for word count ($N = 3$) and word lengths (3, 4, and 4) yield different minimal deterministic finite automata (minimal DFAs). Vocabulary A (\texttt{bat}, \texttt{bake}, \texttt{bank}; left) collapses into 6 predictive states with one word-completion (accept) node, whereas Vocabulary B (\texttt{hat}, \texttt{hate}, \texttt{late}; right) needs 8 states and two completion nodes because \texttt{hat} is nested inside \texttt{hate} and merges with \texttt{late} only after \texttt{-t}. Colors in the sample streams show word identity for visualization; no boundaries are given during training. \textbf{B:} Single-layer Elman RNN architecture (top) and sliding-window truncated BPTT training setup (bottom), trained solely by next-character cross-entropy loss with no spaces or word labels. \textbf{C:} Training and validation cross-entropy per character (blue, green) alongside out-of-vocabulary error during free generation (dashed orange; top) on the eight-word \texttt{-ate}/\texttt{-at} lexicon ($H = 50$, seed 1), with sample text generated before training (red = invalid) versus after training (green = valid vocabulary words; bottom).}
 \end{figure}
 Following Marr's (1982) three levels of analysis, we examine this theory at three scales:

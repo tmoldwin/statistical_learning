@@ -20,7 +20,7 @@ from PIL import Image
 
 REPO = Path(r"c:\Code\statistical_learning")
 SRC_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v3.jpg"
-OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v5.jpg"
+OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v6.jpg"
 DEC_JSON = REPO / "experiments" / "eight_word_ate_at_demo_ns" / "rnn" / "plots" / "decoding" / "decoding_with_word_seed_mean.json"
 SEP_JSON = REPO / "experiments" / "eight_word_ate_at_demo_ns" / "rnn" / "plots" / "separation" / "20_feature_separation_summary_condensed.json"
 
@@ -74,18 +74,20 @@ def main():
     fig = plt.figure(figsize=(pw / dpi, ph / dpi), dpi=dpi, facecolor="white")
     gs = gridspec.GridSpec(1, 3, left=0.055, right=0.980, top=0.875, bottom=0.205, wspace=0.27)
 
-    # ================= PANEL B1: Pairwise within / between / shuffle L2 distances (seed 1) =================
+    # ================= PANEL B1: Pairwise within / between / shuffle cosine similarity (seed 1) =================
     ax0 = fig.add_subplot(gs[0, 0])
     xs = np.arange(len(BAR_ORDER))
     bw = 0.26
     for i, f in enumerate(BAR_ORDER):
         col = FEATURE_COLORS[f]
-        w_val = float(sep["pairwise_within_median"][f])
-        b_val = float(sep["pairwise_between_median"][f])
-        s_val = float(sep["shuffle_pairwise_within_median"][f])
+        w_val = float(sep["within_cosine"][f])
+        b_val = float(sep["between_cosine"][f])
+        s_val = float(sep["shuffle_within_cosine"][f])
         ax0.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor=col, lw=0.6, zorder=3)
         ax0.bar(i, b_val, width=bw, color=col, alpha=0.45, edgecolor=col, lw=0.6, zorder=3)
         ax0.bar(i + bw, s_val, width=bw, color=col, alpha=0.20, edgecolor=col, lw=0.7, hatch="//", zorder=3)
+
+    ax0.axhline(0.0, color="#666666", lw=0.8, ls="-", zorder=2)
 
     # Compact legend matching original style
     from matplotlib.patches import Patch
@@ -94,13 +96,13 @@ def main():
         Patch(facecolor="#444444", alpha=0.45, edgecolor="#444444", label="between"),
         Patch(facecolor="#444444", alpha=0.20, edgecolor="#444444", hatch="//", label="shuffle within"),
     ]
-    ax0.legend(handles=bar_leg, loc="upper left", frameon=True, facecolor="white",
+    ax0.legend(handles=bar_leg, loc="upper right", frameon=True, facecolor="white",
                edgecolor="#DDDDDD", fontsize=6.8, handlelength=1.4, borderpad=0.35)
-    ax0.set_title("Pairwise within / between / shuffle\n(seed 1, n=27 prefixes)", fontsize=8.6, pad=5)
-    ax0.set_ylabel("L2 distance (hidden state)")
+    ax0.set_title("Pairwise cosine similarity\n(seed 1, n=28 prefixes)", fontsize=8.6, pad=5)
+    ax0.set_ylabel("Cosine similarity")
     ax0.set_xticks(xs)
     ax0.set_xticklabels([BAR_LABELS[f] for f in BAR_ORDER], rotation=35, ha="right")
-    ax0.set_ylim(0, 10.6)
+    ax0.set_ylim(-0.18, 1.02)
     ax0.grid(True, axis="y", alpha=0.22, zorder=0)
 
     # ================= PANELS B2 & B3: top-k PCA & random neurons (seed 1, broken axis 1..20 // 50) =================

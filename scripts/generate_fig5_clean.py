@@ -30,7 +30,7 @@ from scipy.stats import gaussian_kde
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v5.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v6.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -575,46 +575,52 @@ def main():
     axG.grid(True, alpha=0.25)
     add_panel_letter(axG, "G")
 
-    # Panel H: Word trajectory similarity (within same word vs between different words) vs DFA states (DFA >= 10)
+    # Panel H: Within - Between cosine (delta cos) after learning
     axH = fig.add_subplot(gs_bot[0, 2])
-    tw = np.array([d["traj_within"] for d in records], dtype=float)
-    tb = np.array([d["traj_between"] for d in records], dtype=float)
-    mw = np.isfinite(tw) & (dfas >= 10)
-    mb = np.isfinite(tb) & (dfas >= 10)
-    axH.scatter(dfas[mw], tw[mw], s=26, color="#0072B2", alpha=0.82, edgecolors="white", linewidths=0.35, label="within same word", zorder=3)
-    axH.scatter(dfas[mb], tb[mb], s=26, color="#777777", alpha=0.78, edgecolors="white", linewidths=0.35, label="between diff. words", zorder=3)
-    xs_w, ys_w, _ = fit_smooth_curve(dfas[mw], tw[mw], kind="lin")
-    xs_b, ys_b, _ = fit_smooth_curve(dfas[mb], tb[mb], kind="lin")
-    if xs_w is not None:
-        axH.plot(xs_w, ys_w, color="#0072B2", lw=2.1, zorder=4)
-    if xs_b is not None:
-        axH.plot(xs_b, ys_b, color="#555555", lw=2.1, zorder=4)
+    for f in FEATURES:
+        col = FEATURE_COLORS[f]
+        y = np.array([d["within_cos"][f] - d["between_cos"][f] for d in records], dtype=float)
+        mask = np.isfinite(y)
+        axH.scatter(dfas[mask], y[mask], s=24, color=col, alpha=0.78, edgecolors="white", linewidths=0.35, zorder=3)
+        xs_f, ys_f, _ = fit_smooth_curve(dfas[mask], y[mask], kind="poly2")
+        if xs_f is not None:
+            axH.plot(xs_f, ys_f, color=col, lw=2.0, zorder=4)
     axH.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
-    axH.set_title("Word trajectory cosine (DFA ≥ 10)", pad=6)
+    axH.set_title("Within − Between cosine", pad=6)
     axH.set_xlabel("DFA states")
-    axH.set_ylabel("trajectory cosine")
-    axH.set_xlim(9, 52)
-    axH.set_ylim(-0.08, 1.06)
-    axH.legend(loc="center right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.2)
+    axH.set_ylabel("Δ cosine (within − between)")
+    axH.set_xlim(2, 52)
+    axH.set_ylim(-0.35, 1.38)
     axH.grid(True, alpha=0.25)
     add_panel_letter(axH, "H")
 
-    # Panel I: Per-run mean SI vs DFA (DFA >= 10)
+    # Panel I: Per-run single-unit SI vs DFA (DFA >= 10) with +/- s.e.m. error bars on all points
     recs_ge10 = [d for d in records if d["dfa"] >= 10]
     axI = fig.add_subplot(gs_bot[0, 3])
     dfas_ge10 = np.array([d["dfa"] for d in recs_ge10], dtype=float)
     for f in FEATURES:
         col = FEATURE_COLORS[f]
-        means = np.array([float(np.mean(d["si_units"][f][d["si_units"][f] > 0])) for d in recs_ge10])
-        axI.scatter(dfas_ge10, means, s=24, color=col, alpha=0.75, edgecolors="white", linewidths=0.35, zorder=3)
+        means, sems = [], []
+        for d in recs_ge10:
+            vals = d["si_units"][f][d["si_units"][f] > 0]
+            means.append(float(np.mean(vals)))
+            sems.append(float(np.std(vals, ddof=1) / np.sqrt(len(vals))) if len(vals) > 1 else 0.0)
+        means = np.array(means, dtype=float)
+        sems = np.array(sems, dtype=float)
+        axI.errorbar(
+            dfas_ge10, means, yerr=sems,
+            fmt="o", markersize=4.2, color=col, ecolor=col,
+            elinewidth=0.9, capsize=1.5, capthick=0.8,
+            alpha=0.72, markeredgecolor="white", markeredgewidth=0.35, zorder=3,
+        )
         xs_f, ys_f, _ = fit_smooth_curve(dfas_ge10, means, kind="lin")
         if xs_f is not None:
             axI.plot(xs_f, ys_f, color=col, lw=2.0, zorder=4)
-    axI.set_title("Per-run mean (DFA ≥ 10)", pad=6)
+    axI.set_title("Single-unit SI (DFA ≥ 10)", pad=6)
     axI.set_xlabel("DFA states")
-    axI.set_ylabel("mean SI across units")
+    axI.set_ylabel("mean SI ± s.e.m. (units)")
     axI.set_xlim(9, 52)
-    axI.set_ylim(0.28, 0.51)
+    axI.set_ylim(0.26, 0.54)
     axI.grid(True, alpha=0.25)
     add_panel_letter(axI, "I")
 

@@ -24,7 +24,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v2.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v3.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -179,7 +179,7 @@ def main():
 
     fig.text(0.060, 0.945, "A. Final PCA readout: raw (top) & paired oracle excess (bottom)",
              fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
-    fig.text(0.535, 0.945, "B. Early learning (15 PCs): raw (top) & paired oracle excess (bottom)",
+    fig.text(0.535, 0.945, "B. Early learning (all 100 PCs): raw (top) & paired oracle excess (bottom)",
              fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
 
     ks = np.arange(1, 21)
@@ -249,21 +249,21 @@ def main():
             ax.set_yticks(yticks)
             ax.grid(True, alpha=0.22)
 
-    # ================= RIGHT 2x2 (B): Early learning (15 PCs) — Top = Raw; Bottom = Paired excess =================
+    # ================= RIGHT 2x2 (B): Early learning (all 100 PCs / full H) — Top = Raw; Bottom = Paired excess =================
     for col, (bname, tset, title_prefix) in enumerate([
         ("low", low_tasks, "DFA 4–29"),
         ("high", high_tasks, "DFA 29–49"),
     ]):
         unif_mean, unif_se = unif_curves[bname]
         for row, (subtract_oracle, ylab, ylim, yticks) in enumerate([
-            (False, "raw (15 PCs)\nchance-corr. acc.", (-0.04, 1.05), [0.0, 0.25, 0.50, 0.75, 1.00]),
-            (True, "paired (15 PCs)\nAcc − DFA oracle", (-0.82, 0.42), [-0.75, -0.50, -0.25, 0.00, 0.25]),
+            (False, "raw (all PCs)\nchance-corr. acc.", (-0.04, 1.05), [0.0, 0.25, 0.50, 0.75, 1.00]),
+            (True, "paired (all PCs)\nAcc − DFA oracle", (-0.72, 0.50), [-0.50, -0.25, 0.00, 0.25, 0.50]),
         ]):
             ax = fig.add_subplot(gs_R[row, col])
             if subtract_oracle:
                 ax.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
 
-            stats, (we_m, we_se), n_curves = agg_learning(tset, "pc15", subtract_oracle=subtract_oracle)
+            stats, (we_m, we_se), n_curves = agg_learning(tset, "full", subtract_oracle=subtract_oracle)
             for f in FEATURES:
                 col_c = FEATURE_COLORS[f]
                 if f in stats:

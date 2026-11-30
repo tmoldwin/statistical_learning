@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_big.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
@@ -293,7 +293,7 @@ def main() -> None:
             all_pts = np.vstack([np.array(list(pref_2d.values())), cl_2d])
             x_min, x_max = all_pts[:, 0].min(), all_pts[:, 0].max()
             y_min, y_max = all_pts[:, 1].min(), all_pts[:, 1].max()
-            pad_frac = 0.24 if len(pref_2d) <= 20 else (0.30 if len(pref_2d) <= 32 else 0.36)
+            pad_frac = 0.28 if len(pref_2d) <= 20 else 0.36
             x_pad = pad_frac * (x_max - x_min + 1e-6)
             y_pad = pad_frac * (y_max - y_min + 1e-6)
             xlim = (x_min - x_pad, x_max + x_pad)
@@ -316,9 +316,9 @@ def main() -> None:
             ])
 
             if len(prefs) <= 18:
-                fsize, cw, bh = 8.6, 0.023, 0.060
+                fsize, cw, bh = 11.2, 0.030, 0.076
             else:
-                fsize, cw, bh = 7.6, 0.020, 0.052
+                fsize, cw, bh = 9.8, 0.026, 0.066
 
             lbl_norm = place_flier_labels(anchors_norm, prefs, char_w=cw, box_h=bh, n_iters=420)
             lbl_data = np.column_stack([

@@ -30,7 +30,7 @@ from scipy.stats import gaussian_kde
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v4.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v5.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -283,6 +283,51 @@ def closed_loop_word_entropy_norm(npz, words, n_chars=12000, burn=200, seed=123)
     return h_bits / np.log2(len(words))
 
 
+def resample_trajectory(traj: np.ndarray, n_pts: int = 12) -> np.ndarray:
+    L, H = traj.shape
+    t_old = np.linspace(0.0, 1.0, L)
+    t_new = np.linspace(0.0, 1.0, n_pts)
+    out = np.empty((n_pts, H), dtype=float)
+    for j in range(H):
+        out[:, j] = np.interp(t_new, t_old, traj[:, j])
+    return out.reshape(-1)
+
+
+def word_trajectory_similarity(npz, words: list[str], n_words_stream: int = 160, burn_words: int = 20, seed: int = 19):
+    """Time-normalized trajectory cosine similarity: within same word vs. between different words."""
+    if len(words) < 2:
+        return np.nan, np.nan
+    Wxh = npz["weights_input_to_hidden"]
+    Whh = npz["weights_hidden_to_hidden"]
+    bh = npz["bias_hidden"].reshape(-1)
+    chars = [str(c) for c in npz["chars"]]
+    c2i = {c: i for i, c in enumerate(chars)}
+    rng = np.random.default_rng(seed)
+    H = Whh.shape[0]
+    h = np.zeros(H, dtype=float)
+
+    word_vecs = []
+    for wi in range(n_words_stream + burn_words):
+        w = words[int(rng.integers(0, len(words)))]
+        traj = np.empty((len(w), H), dtype=float)
+        for i, ch in enumerate(w):
+            h = np.tanh(Wxh[:, c2i[ch]] + Whh @ h + bh)
+            traj[i] = h
+        if wi >= burn_words:
+            word_vecs.append((w, resample_trajectory(traj, n_pts=10)))
+
+    M = np.vstack([v for _, v in word_vecs])
+    norms = np.linalg.norm(M, axis=1, keepdims=True)
+    U = M / np.where(norms < 1e-12, 1.0, norms)
+    C = U @ U.T
+    iu, ju = np.triu_indices(len(word_vecs), k=1)
+    same = np.array([word_vecs[i][0] == word_vecs[j][0] for i, j in zip(iu, ju)], dtype=bool)
+    cu = C[iu, ju]
+    w_mean = float(np.mean(cu[same])) if np.any(same) else np.nan
+    b_mean = float(np.mean(cu[~same])) if np.any(~same) else np.nan
+    return w_mean, b_mean
+
+
 def main():
     runs = list(vmd.iter_runs())
     ensure_checkpoints(runs)
@@ -303,6 +348,8 @@ def main():
             val = closed_loop_word_entropy_norm(npz, r["words"])
             ent_cache[rid] = None if not np.isfinite(val) else float(val)
         h_norm = np.nan if ent_cache[rid] is None else float(ent_cache[rid])
+
+        traj_w, traj_b = word_trajectory_similarity(npz, r["words"])
 
         # Closed-loop PC spectrum
         cl_h = closed_loop_rollout(npz, n_steps=600, burn=100, seed=7)
@@ -332,6 +379,8 @@ def main():
             "si_units": si_units,
             "raster_h": hs[:100],
             "h_norm": h_norm,
+            "traj_within": traj_w,
+            "traj_between": traj_b,
         })
 
     ent_cache_path.write_text(json.dumps(ent_cache, indent=2), encoding="utf-8")
@@ -526,30 +575,27 @@ def main():
     axG.grid(True, alpha=0.25)
     add_panel_letter(axG, "G")
 
-    # Panel H: Generated word uniformity (normalized word entropy H / log2 |V| vs DFA)
+    # Panel H: Word trajectory similarity (within same word vs between different words) vs DFA states (DFA >= 10)
     axH = fig.add_subplot(gs_bot[0, 2])
-    h_arr = np.array([d["h_norm"] for d in records], dtype=float)
-    m_h = np.isfinite(h_arr)
-    axH.scatter(
-        dfas[m_h], h_arr[m_h],
-        c=dfas[m_h], cmap=cmap, norm=norm, s=30, alpha=0.90,
-        edgecolors="#333333", linewidths=0.4, zorder=3,
-    )
-    axH.axhline(1.0, color="#D55E00", ls="--", lw=1.3, zorder=2, label="uniform (1.0)")
-    med_h = float(np.median(h_arr[m_h]))
-    axH.text(
-        0.95, 0.08, f"median = {med_h:.3f}",
-        transform=axH.transAxes, ha="right", va="bottom",
-        fontsize=9.5, color="#222222",
-        bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="#CCCCCC", alpha=0.9),
-    )
-    axH.set_title("Generated word uniformity", pad=6)
+    tw = np.array([d["traj_within"] for d in records], dtype=float)
+    tb = np.array([d["traj_between"] for d in records], dtype=float)
+    mw = np.isfinite(tw) & (dfas >= 10)
+    mb = np.isfinite(tb) & (dfas >= 10)
+    axH.scatter(dfas[mw], tw[mw], s=26, color="#0072B2", alpha=0.82, edgecolors="white", linewidths=0.35, label="within same word", zorder=3)
+    axH.scatter(dfas[mb], tb[mb], s=26, color="#777777", alpha=0.78, edgecolors="white", linewidths=0.35, label="between diff. words", zorder=3)
+    xs_w, ys_w, _ = fit_smooth_curve(dfas[mw], tw[mw], kind="lin")
+    xs_b, ys_b, _ = fit_smooth_curve(dfas[mb], tb[mb], kind="lin")
+    if xs_w is not None:
+        axH.plot(xs_w, ys_w, color="#0072B2", lw=2.1, zorder=4)
+    if xs_b is not None:
+        axH.plot(xs_b, ys_b, color="#555555", lw=2.1, zorder=4)
+    axH.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
+    axH.set_title("Word trajectory cosine (DFA ≥ 10)", pad=6)
     axH.set_xlabel("DFA states")
-    axH.set_ylabel("norm. word entropy ($H / \\log_2 |\\mathcal{V}|$)")
-    axH.set_xlim(2, 52)
-    axH.set_ylim(0.84, 1.02)
-    axH.set_yticks([0.85, 0.90, 0.95, 1.00])
-    axH.legend(loc="lower left", frameon=False, fontsize=8.8)
+    axH.set_ylabel("trajectory cosine")
+    axH.set_xlim(9, 52)
+    axH.set_ylim(-0.08, 1.06)
+    axH.legend(loc="center right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.2)
     axH.grid(True, alpha=0.25)
     add_panel_letter(axH, "H")
 

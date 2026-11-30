@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_with_sim.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_insets.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
@@ -309,11 +309,9 @@ def main() -> None:
             )
             results[(col, seed)] = (pref_2d, raw_pref_2d, cl_2d, cl_pos, words, w_cos, b_cos, total_w)
 
-    # 5 rows x 3 columns: Seed 1 (rows 0-1), Seed 2 (rows 2-3), Panel C trajectory similarity (row 4)
-    fig = plt.figure(figsize=(15.0, 18.2), facecolor="white")
-    gs_ab = fig.add_gridspec(4, 3, left=0.072, right=0.988, top=0.940, bottom=0.285, wspace=0.11, hspace=0.13)
-    gs_c = fig.add_gridspec(1, 3, left=0.072, right=0.988, top=0.145, bottom=0.042, wspace=0.20)
-    axes = np.array([[fig.add_subplot(gs_ab[r, c]) for c in range(3)] for r in range(4)])
+    # Compact 4 rows x 3 columns: Seed 1 (rows 0-1), Seed 2 (rows 2-3), with mini trajectory-similarity insets in each trajectory panel
+    fig, axes = plt.subplots(4, 3, figsize=(15.0, 14.8), constrained_layout=False)
+    fig.patch.set_facecolor("white")
 
     for col, (run_id, title, words) in enumerate(VOCABS):
         for s_idx, seed in enumerate(SEEDS):
@@ -438,6 +436,27 @@ def main() -> None:
                         POS_COLORS[c_idx], lw=1.45, alpha=0.58, arrow_size=9.5, zorder=2,
                     )
 
+            # Crisp mini 2-bar inset showing within-same-word vs between-different-word trajectory cosine
+            wm, ws = float(np.mean(w_cos)), float(np.std(w_cos))
+            bm, bs = float(np.mean(b_cos)), float(np.std(b_cos))
+            # Pick cleanest corner per column so inset never covers trajectories
+            inset_bounds = [0.04, 0.06, 0.27, 0.30] if col == 0 else [0.71, 0.06, 0.27, 0.30]
+            ax_in = ax_bot.inset_axes(inset_bounds)
+            ax_in.set_facecolor((1.0, 1.0, 1.0, 0.90))
+            ax_in.bar([0], [wm], width=0.58, yerr=[ws], capsize=2.0, color="#0072B2", edgecolor="#111", lw=0.5, zorder=3)
+            ax_in.bar([1], [bm], width=0.58, yerr=[bs], capsize=2.0, color="#BBBBBB", edgecolor="#444", lw=0.5, zorder=3)
+            ax_in.text(0, min(1.06, wm + ws + 0.04), f"{wm:.2f}", ha="center", va="bottom", fontsize=6.6, fontweight="bold", color="#005282")
+            ax_in.text(1, max(0.05, bm + bs + 0.04), f"{bm:.2f}", ha="center", va="bottom", fontsize=6.6, color="#444")
+            ax_in.set_xticks([0, 1])
+            ax_in.set_xticklabels(["same", "diff"], fontsize=6.5)
+            ax_in.set_ylim(0.0, 1.24)
+            ax_in.set_yticks([0.0, 0.5, 1.0])
+            ax_in.tick_params(axis="y", labelsize=6.0, pad=1)
+            ax_in.tick_params(axis="x", pad=1)
+            ax_in.set_title("traj. cos", fontsize=6.8, fontweight="bold", pad=1.5)
+            ax_in.spines["top"].set_visible(False)
+            ax_in.spines["right"].set_visible(False)
+
             ax_bot.spines["top"].set_visible(False)
             ax_bot.spines["right"].set_visible(False)
             if col == 0:
@@ -449,25 +468,25 @@ def main() -> None:
             else:
                 ax_bot.set_xticklabels([])
 
+    fig.subplots_adjust(left=0.072, right=0.988, top=0.920, bottom=0.095, wspace=0.11, hspace=0.12)
     for r in (2, 3):
         for c in range(3):
             pos = axes[r, c].get_position()
-            axes[r, c].set_position([pos.x0, pos.y0 - 0.025, pos.width, pos.height])
+            axes[r, c].set_position([pos.x0, pos.y0 - 0.036, pos.width, pos.height])
 
-    fig.text(0.014, 0.986, "A", fontsize=19, fontweight="bold", va="top")
+    fig.text(0.014, 0.984, "A", fontsize=19, fontweight="bold", va="top")
     fig.text(
-        0.040, 0.983,
-        "Seed 1: averaged prefix states + repeat clouds (top) directly above 160-step closed-loop trajectories (bottom)",
+        0.040, 0.981,
+        "Seed 1: averaged prefix states + repeat clouds (top) above 160-step closed-loop trajectories (bottom)",
         fontsize=12.4, fontweight="bold", va="top", color="#222",
     )
-    fig.text(0.014, 0.608, "B", fontsize=19, fontweight="bold", va="top")
+    fig.text(0.014, 0.486, "B", fontsize=19, fontweight="bold", va="top")
     fig.text(
-        0.040, 0.605,
+        0.040, 0.483,
         "Seed 2 (independent initialization): averaged prefix states + repeat clouds (top) above closed-loop trajectories (bottom)",
         fontsize=12.4, fontweight="bold", va="top", color="#222",
     )
 
-    # Legend for A & B positioned cleanly between B and C
     handles = [
         Line2D([0], [0], color=POS_COLORS[k], lw=2.8, label=f"pos {k} → {k+1}")
         for k in range(5)
@@ -477,54 +496,12 @@ def main() -> None:
     ]
     fig.legend(
         handles=handles,
-        loc="center",
+        loc="lower center",
         ncol=7,
         frameon=False,
-        fontsize=9.8,
-        bbox_to_anchor=(0.52, 0.214),
+        fontsize=10.0,
+        bbox_to_anchor=(0.52, 0.008),
     )
-
-    # ================= PANEL C: Within-word vs Between-word trajectory cosine similarity =================
-    fig.text(0.014, 0.184, "C", fontsize=19, fontweight="bold", va="top")
-    fig.text(
-        0.040, 0.181,
-        "Trajectory similarity across closed-loop word repeats: within same word vs. between different words (time-normalized cosine, H = 100)",
-        fontsize=11.6, fontweight="bold", va="top", color="#222",
-    )
-
-    rng_j = np.random.default_rng(0)
-    for col, (run_id, title, words) in enumerate(VOCABS):
-        axC = fig.add_subplot(gs_c[0, col])
-        xs = np.array([0.0, 1.0])  # Seed 1, Seed 2
-        bw = 0.32
-        for s_idx, seed in enumerate(SEEDS):
-            _, _, _, _, _, w_cos, b_cos, _ = results[(col, seed)]
-            wm, ws = float(np.mean(w_cos)), float(np.std(w_cos))
-            bm, bs = float(np.mean(b_cos)), float(np.std(b_cos))
-            axC.bar(s_idx - bw / 2, wm, width=bw, yerr=ws, capsize=3.5,
-                    color="#0072B2", alpha=0.88, edgecolor="#111", lw=0.7,
-                    label="within same word" if (col == 0 and s_idx == 0) else None, zorder=3)
-            axC.bar(s_idx + bw / 2, bm, width=bw, yerr=bs, capsize=3.5,
-                    color="#BBBBBB", alpha=0.88, edgecolor="#444", lw=0.7,
-                    label="between diff. words" if (col == 0 and s_idx == 0) else None, zorder=3)
-            # Subtle value annotations above bars
-            axC.text(s_idx - bw / 2, min(1.03, wm + ws + 0.03), f"{wm:.2f}",
-                     ha="center", va="bottom", fontsize=8.4, fontweight="bold", color="#005282")
-            axC.text(s_idx + bw / 2, max(0.04, bm + bs + 0.03), f"{bm:.2f}",
-                     ha="center", va="bottom", fontsize=8.4, color="#444444")
-
-        axC.axhline(0.0, color="#666666", ls=":", lw=0.9, zorder=1)
-        axC.set_title(title, fontsize=10.2, fontweight="bold", pad=5)
-        axC.set_xticks([0, 1])
-        axC.set_xticklabels(["Seed 1", "Seed 2"], fontsize=9.8, fontweight="medium")
-        axC.set_ylim(-0.18, 1.18)
-        axC.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
-        if col == 0:
-            axC.set_ylabel("trajectory cosine", fontsize=10.0, fontweight="bold")
-            axC.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4)
-        axC.grid(True, axis="y", alpha=0.25, zorder=0)
-        axC.spines["top"].set_visible(False)
-        axC.spines["right"].set_visible(False)
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_PATH, dpi=180, pil_kwargs={"quality": 95})

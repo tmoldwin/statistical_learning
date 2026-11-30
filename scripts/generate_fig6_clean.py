@@ -25,7 +25,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v3.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_side_by_side_v4.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -177,9 +177,9 @@ def main():
         "axes.titlesize": 10.2,
     })
 
-    fig = plt.figure(figsize=(16.2, 6.9), facecolor="white")
-    gs_L = gridspec.GridSpec(2, 2, left=0.055, right=0.465, top=0.865, bottom=0.145, wspace=0.22, hspace=0.30)
-    gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.950, top=0.865, bottom=0.145, wspace=0.24, hspace=0.30)
+    fig = plt.figure(figsize=(16.2, 7.15), facecolor="white")
+    gs_L = gridspec.GridSpec(2, 2, left=0.055, right=0.465, top=0.870, bottom=0.165, wspace=0.22, hspace=0.30)
+    gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.950, top=0.870, bottom=0.165, wspace=0.24, hspace=0.30)
 
     fig.text(0.055, 0.945, "A. Final readout vs # dimensions (PCA / random neurons)",
              fontsize=12.5, fontweight="bold", ha="left", va="center", color="#111111")
@@ -255,15 +255,15 @@ def main():
                     ax.axhline(oc, color=col_c, ls="--", lw=1.1, alpha=0.70, zorder=2)
 
             ax2 = ax.twinx()
-            # Word accuracy = 1 - word_err (dashed grey, rising 0 -> 1 alongside decoding & entropy)
+            # Word accuracy = 1 - word_err (dotted black, completely separate from dashed oracle)
             wa_m = 1.0 - we_m
             ax2.fill_between(prog_grid, np.clip(wa_m - we_s, 0, 1), np.clip(wa_m + we_s, 0, 1),
-                             color="#888888", alpha=0.10, zorder=1)
-            ax2.plot(prog_grid, wa_m, color="#777777", ls="--", lw=1.55, zorder=3)
-            # Word entropy H / log2 |V| (dotted black + subtle band)
+                             color="#222222", alpha=0.09, zorder=1)
+            ax2.plot(prog_grid, wa_m, color="#111111", ls=":", lw=2.3, zorder=5)
+            # Word entropy H / log2 |V| (dotted deep indigo, distinct from all feature colors & word acc)
             ax2.fill_between(prog_grid, np.clip(ent_mean - ent_std, 0, 1), np.clip(ent_mean + ent_std, 0, 1),
-                             color="#222222", alpha=0.09, zorder=2)
-            ax2.plot(prog_grid, ent_mean, color="#111111", ls=":", lw=2.2, zorder=5)
+                             color="#4B3B99", alpha=0.10, zorder=2)
+            ax2.plot(prog_grid, ent_mean, color="#4B3B99", ls=":", lw=2.3, zorder=6)
 
             ax2.set_ylim(-0.04, 1.05)
             ax2.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
@@ -271,8 +271,8 @@ def main():
                 ax2.set_yticklabels([])
                 ax2.tick_params(axis="y", length=0)
             else:
-                ax2.tick_params(axis="y", colors="#555555", labelsize=8.8)
-                ax2.set_ylabel("word acc. / norm. entropy", color="#444444", fontsize=9.0, labelpad=4)
+                ax2.tick_params(axis="y", colors="#333333", labelsize=8.8)
+                ax2.set_ylabel("word acc. / norm. entropy", color="#333333", fontsize=9.0, labelpad=4)
 
             if row == 0:
                 ax.set_title(f"{title_prefix}  (n=25 vocabs, {n_curves} curves)", pad=6)
@@ -287,24 +287,37 @@ def main():
             ax.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
             ax.grid(True, alpha=0.22)
 
-    # Shared bottom legend
-    handles = [
+    # Shared two-row bottom legend: Row 1 = 5 lexical features; Row 2 = oracle + behavioral curves (separate!)
+    feat_handles = [
         Line2D([0], [0], color=FEATURE_COLORS[f], lw=2.2, label=FEATURE_LABELS[f])
         for f in FEATURES
-    ] + [
-        Line2D([0], [0], color="#777777", lw=1.4, ls="--", label="DFA-state oracle / word acc."),
-        Line2D([0], [0], color="#111111", lw=2.2, ls=":", label="word entropy ($H/\\log_2|\\mathcal{V}|$)"),
+    ]
+    ref_handles = [
+        Line2D([0], [0], color="#777777", lw=1.3, ls="--", label="DFA-state oracle (colored per feature)"),
+        Line2D([0], [0], color="#111111", lw=2.3, ls=":", label="word accuracy (1 − word err)"),
+        Line2D([0], [0], color="#4B3B99", lw=2.3, ls=":", label="word entropy ($H/\\log_2|\\mathcal{V}|$)"),
     ]
     fig.legend(
-        handles=handles,
+        handles=feat_handles,
         loc="lower center",
-        bbox_to_anchor=(0.50, 0.012),
-        ncol=7,
+        bbox_to_anchor=(0.50, 0.048),
+        ncol=5,
+        frameon=False,
+        fontsize=9.8,
+        handlelength=2.0,
+        columnspacing=1.8,
+        handletextpad=0.5,
+    )
+    fig.legend(
+        handles=ref_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.50, 0.008),
+        ncol=3,
         frameon=False,
         fontsize=9.6,
-        handlelength=1.9,
-        columnspacing=1.35,
-        handletextpad=0.45,
+        handlelength=2.2,
+        columnspacing=2.2,
+        handletextpad=0.5,
     )
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

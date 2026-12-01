@@ -599,55 +599,156 @@ def build_fig3(npz, summary):
 
 
 def build_fig_s1(npz):
-    out = FIG_DEMO / "fig_example_units_c3.jpg"
+    from scipy.stats import gaussian_kde
+
+    out = FIG_DEMO / "fig_example_units_c3_v2.jpg"
     rng = np.random.default_rng(11)
     long_words = [WORDS[int(rng.integers(0, len(WORDS)))] for _ in range(450)]
-    hs_all, _, _, _, lbl_all = forward_stream(npz, long_words)
+    hs_all, _, chars, dfa, lbl_all = forward_stream(npz, long_words)
 
-    uniq_p = sorted(set(lbl_all["prefix"]))
-    groups = [np.array([t for t, x in enumerate(lbl_all["prefix"]) if x == u], dtype=int) for u in uniq_p]
-    cond_h = np.vstack([hs_all[g].mean(axis=0) for g in groups])
-    cond_lbl = {f: [lbl_all[f][g[0]] for g in groups] for f in FEATURES}
+    # Compute SI across all 6 C3 seeds for Panel B (300 units total) + seed 1 for Panel A
+    all_seeds = [1, 2, 3, 5, 7, 8]
+    si_pooled = {f: [] for f in FEATURES}
+    si_seed1 = {}
+    for s in all_seeds:
+        npz_s = np.load(DATA_DIR / f"model_seed{s}.npz", allow_pickle=True)
+        hs_s, _, _, _, lbl_s = forward_stream(npz_s, long_words)
+        uniq_ps = sorted(set(lbl_s["prefix"]))
+        grps = [np.array([t for t, x in enumerate(lbl_s["prefix"]) if x == u], dtype=int) for u in uniq_ps]
+        ch_s = np.vstack([hs_s[g].mean(axis=0) for g in grps])
+        cl_s = {f: [lbl_s[f][g[0]] for g in grps] for f in FEATURES}
+        for f in FEATURES:
+            cats = sorted(set(cl_s[f]), key=str)
+            means = np.vstack([ch_s[[v == c for v in cl_s[f]]].mean(axis=0) for c in cats])
+            sis = np.array([peak_selectivity_index(means[:, u]) for u in range(ch_s.shape[1])], dtype=float)
+            si_pooled[f].append(sis)
+            if s == 1:
+                si_seed1[f] = sis
 
-    si_mat = {}
-    for f in FEATURES:
-        cats = sorted(set(cond_lbl[f]), key=str)
-        means = np.vstack([cond_h[[v == c for v in cond_lbl[f]]].mean(axis=0) for c in cats])
-        si_mat[f] = np.array([peak_selectivity_index(means[:, u]) for u in range(cond_h.shape[1])])
-
+    # Seed 1 sequence for Panel A lollipops
     seq_words = ["plum", "plate", "cat", "hat", "ate", "slum", "slate"]
     hs_seq, _, _, _, lbl_seq = forward_stream(npz, seq_words)
     T = len(lbl_seq["char"])
     ts = np.arange(T)
 
-    fig, axes = plt.subplots(5, 1, figsize=(13.5, 8.8), sharex=True, facecolor="white")
+    # Build consistent category color maps matching Figure 3A
+    states = sorted(dfa.dfa.states)
+    dfa_c = {s: DFA_PALETTE[i % len(DFA_PALETTE)] for i, s in enumerate(states)}
+    dfa_short = {s: f"s{i+1}" for i, s in enumerate(states)}
+
+    def cat_palette(feat, vals_all):
+        uniq_v = sorted(set(vals_all), key=lambda x: (int(x) if isinstance(x, (int, np.integer)) else str(x)))
+        if feat == "dfa":
+            return uniq_v, {v: dfa_c[v] for v in uniq_v}, [dfa_short[v] for v in uniq_v]
+        elif feat == "position":
+            cmap_p = plt.get_cmap("YlGnBu")
+            vmax = max(uniq_v)
+            return uniq_v, {v: cmap_p(0.18 + 0.78 * (v / max(vmax, 1))) for v in uniq_v}, [str(v) for v in uniq_v]
+        elif feat == "position_from_end":
+            uniq_rev = list(reversed(uniq_v))
+            cmap_p = plt.get_cmap("OrRd")
+            vmax = max(uniq_v)
+            return uniq_rev, {v: cmap_p(0.18 + 0.78 * (v / max(vmax, 1))) for v in uniq_rev}, [str(v) for v in uniq_rev]
+        else:
+            cmap_c = plt.get_cmap("tab10")
+            return uniq_v, {v: cmap_c(i % 10) for i, v in enumerate(uniq_v)}, [str(v) for v in uniq_v]
+
+    fig = plt.figure(figsize=(13.6, 12.2), facecolor="white")
+    plt.rcParams.update({"font.family": "DejaVu Sans", "axes.linewidth": 0.9})
+
+    gs_top = gridspec.GridSpec(5, 2, width_ratios=[1.55, 1.0], left=0.095, right=0.975, top=0.965, bottom=0.285, wspace=0.18, hspace=0.44)
+    gs_bot = gridspec.GridSpec(1, 1, left=0.095, right=0.975, top=0.205, bottom=0.060)
+
+    fig.text(0.015, 0.985, "A", fontsize=16, fontweight="bold", va="top")
+    fig.text(0.015, 0.228, "B", fontsize=16, fontweight="bold", va="top")
 
     used_u = set()
     picked = []
-    for ax, (f, name) in zip(axes, [
-        ("dfa", "DFA state"), ("char", "current char"),
-        ("position", "pos. begin"), ("position_from_end", "pos. end"),
-        ("word", "word identity"),
-    ]):
-        rank = np.argsort(si_mat[f])[::-1]
+    row_specs = [
+        ("dfa", "DFA"),
+        ("char", "char"),
+        ("position", "pos→"),
+        ("position_from_end", "←pos"),
+        ("word", "word"),
+    ]
+    for r_idx, (f, short_name) in enumerate(row_specs):
+        rank = np.argsort(si_seed1[f])[::-1]
         u = int(next(x for x in rank if int(x) not in used_u))
         used_u.add(u)
-        si_v = float(si_mat[f][u])
+        si_v = float(si_seed1[f][u])
         picked.append((f, u, si_v))
-        col = FEATURE_COLORS[f]
-        ax.axhline(0.0, color="#CCCCCC", lw=0.8)
-        ax.plot(ts, hs_seq[:, u], color=col, lw=1.8, marker="o", markersize=4.2, zorder=4)
-        ax.set_ylabel(f"{name}\nh{u} (SI={si_v:.2f})", fontsize=9.2, fontweight="bold", color=col)
-        ax.set_ylim(-1.12, 1.12)
-        ax.set_yticks([-1, 0, 1])
-        ax.grid(True, axis="x", alpha=0.22)
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
+        fcol = FEATURE_COLORS[f]
 
-    axes[-1].set_xticks(ts)
-    axes[-1].set_xticklabels(lbl_seq["char"], fontsize=9.2, fontweight="bold")
-    axes[-1].set_xlabel("stream character (plum · plate · cat · hat · ate · slum · slate)", fontsize=9.8)
-    fig.tight_layout()
+        cats, c_map, cat_lbls = cat_palette(f, lbl_all[f])
+
+        # Left: category-colored lollipop trace
+        axL = fig.add_subplot(gs_top[r_idx, 0])
+        axL.axhline(0.0, color="#CCCCCC", lw=0.8, zorder=1)
+        for t in range(T):
+            v = hs_seq[t, u]
+            cc = c_map[lbl_seq[f][t]]
+            axL.plot([t, t], [0.0, v], color=cc, lw=1.6, zorder=2)
+            axL.scatter([t], [v], s=32, color=cc, edgecolors="#222222", linewidths=0.45, zorder=3)
+        axL.set_xlim(-0.7, T - 0.3)
+        axL.set_ylim(-1.14, 1.14)
+        axL.set_yticks([-1, 0, 1])
+        axL.set_xticks(ts)
+        axL.set_xticklabels(lbl_seq["char"], fontsize=8.4, fontweight="bold")
+        axL.set_ylabel(f"{short_name}\nh{u} (SI={si_v:.2f})", fontsize=9.0, fontweight="bold", color=fcol)
+        axL.grid(True, axis="y", alpha=0.22, zorder=0)
+        axL.spines["top"].set_visible(False)
+        axL.spines["right"].set_visible(False)
+
+        # Right: category mean +/- s.d. bars (computed across the full 450-word stream)
+        axR = fig.add_subplot(gs_top[r_idx, 1])
+        axR.axhline(0.0, color="#CCCCCC", lw=0.8, zorder=1)
+        xs = np.arange(len(cats))
+        means, sds, bcols = [], [], []
+        for c in cats:
+            idx = [t for t, x in enumerate(lbl_all[f]) if x == c]
+            vals = hs_all[idx, u]
+            means.append(float(np.mean(vals)))
+            sds.append(float(np.std(vals)))
+            bcols.append(c_map[c])
+        axR.bar(xs, means, yerr=sds, width=0.72, color=bcols, edgecolor="#222222", linewidth=0.5,
+                error_kw=dict(ecolor="#222222", elinewidth=0.9, capsize=2.0), zorder=3)
+        axR.set_xticks(xs)
+        rot = 25 if f == "word" else 0
+        axR.set_xticklabels(cat_lbls, fontsize=8.4, rotation=rot, ha="right" if rot else "center")
+        axR.set_ylim(-1.14, 1.14)
+        axR.set_yticks([-1, 0, 1])
+        axR.set_ylabel("mean ± s.d.", fontsize=8.2, color="#444444")
+        axR.grid(True, axis="y", alpha=0.22, zorder=0)
+        axR.spines["top"].set_visible(False)
+        axR.spines["right"].set_visible(False)
+
+    # Panel B: Overall single-unit SI distribution across all 6 C3 seeds (300 units)
+    axB = fig.add_subplot(gs_bot[0, 0])
+    x_grid = np.linspace(0.0, 1.0, 300)
+    feat_order = ("dfa", "char", "position", "position_from_end", "word")
+    feat_names = {
+        "dfa": "DFA state", "char": "current char",
+        "position": "position from beginning", "position_from_end": "position from end",
+        "word": "word identity",
+    }
+    for f in feat_order:
+        vals = np.concatenate(si_pooled[f])
+        vals = vals[np.isfinite(vals) & (vals > 0)]
+        col = FEATURE_COLORS[f]
+        kde = gaussian_kde(vals, bw_method=0.28)
+        y = kde(x_grid)
+        axB.fill_between(x_grid, 0, y, color=col, alpha=0.14, zorder=2)
+        axB.plot(x_grid, y, color=col, lw=2.2, label=f"{feat_names[f]} (mean {vals.mean():.2f})", zorder=3)
+        axB.axvline(float(vals.mean()), color=col, ls="--", lw=1.2, alpha=0.75, zorder=2)
+    axB.set_xlim(0.0, 1.0)
+    axB.set_ylim(bottom=0.0)
+    axB.set_xlabel("single-unit selectivity index (SI; pooled across 6 seeds, 300 units)", fontsize=9.6)
+    axB.set_ylabel("density", fontsize=9.6)
+    axB.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.8, ncol=2)
+    axB.grid(True, alpha=0.22)
+    axB.spines["top"].set_visible(False)
+    axB.spines["right"].set_visible(False)
+
     fig.savefig(out, dpi=180, pil_kwargs={"quality": 95})
     plt.close(fig)
     print(f"Saved {out} | units={picked}", flush=True)

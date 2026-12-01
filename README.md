@@ -325,9 +325,9 @@ Vyas, S., Golub, M. D., Sussillo, D., & Shenoy, K. V. (2020). Computation throug
 
 ### S1. Exemplar single-unit selectivity
 
-![Exemplar selective hidden units for each lexical feature](paper/figures/demo/fig_example_units_c3.jpg)
+![Exemplar selective hidden units with category means and overall single-unit selectivity distribution](paper/figures/demo/fig_example_units_c3_v2.jpg)
 
-**Supplementary Figure S1.** Top exemplar hidden units for each lexical feature on a shared stream excerpt (`plum plate cat hat ate slum slate`) of the seven-word diagnostic lexicon ($`H = 50`$, seed 1). Individual units exhibit clear tuning for minimal DFA state (`h46`), current character (`h17`), start-aligned position (`h22`), word-end countdown (`h8`), and word-averaged activity (`h27`, whose negative selectivity for `a` and `t` elevates its mean response on `plum` and `slum`).
+**Supplementary Figure S1.** Single-unit selectivity on the seven-word diagnostic lexicon (`ate, cat, hat, plate, plum, slate, slum`; $`H = 50`$). **A:** Top exemplar hidden units for each lexical feature on a shared stream excerpt (`plum plate cat hat ate slum slate`; seed 1): category-colored lollipop activation traces (left) paired with full-stream category means ± s.d. (right). Individual units exhibit clear tuning for minimal DFA state (`h46`), current character (`h17`), start-aligned position (`h22`), word-end countdown (`h8`), and word-averaged activity (`h27`, whose negative selectivity for `a` and `t` elevates its mean response on `plum` and `slum`). **B:** Overall single-unit peak-vs-rest selectivity index (SI) distributions pooled across all six random seeds (300 units total; dashed vertical lines = feature means).
 
 ---
 

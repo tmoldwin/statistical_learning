@@ -18,7 +18,7 @@ from matplotlib.lines import Line2D
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[1]
-OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_insets_v2.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "demo" / "fig04_seed_paired_4x3_insets_v3.jpg"
 
 VOCABS = [
     ("r04", "DFA=8 · 3w", ["bat", "pan", "jar"]),
@@ -462,7 +462,6 @@ def main() -> None:
             ax_in.set_yticks([0.0, 0.5, 1.0])
             ax_in.tick_params(axis="y", labelsize=6.0, pad=1)
             ax_in.tick_params(axis="x", pad=1)
-            ax_in.set_title("traj. cos", fontsize=6.8, fontweight="bold", pad=1.5)
             ax_in.spines["top"].set_visible(False)
             ax_in.spines["right"].set_visible(False)
 
@@ -484,17 +483,9 @@ def main() -> None:
             axes[r, c].set_position([pos.x0, pos.y0 - 0.036, pos.width, pos.height])
 
     fig.text(0.014, 0.984, "A", fontsize=19, fontweight="bold", va="top")
-    fig.text(
-        0.040, 0.981,
-        "Seed 1: averaged prefix states + repeat clouds (top) above 160-step closed-loop trajectories (bottom)",
-        fontsize=12.4, fontweight="bold", va="top", color="#222",
-    )
+    fig.text(0.042, 0.979, "Seed 1", fontsize=12.4, fontweight="bold", va="top", color="#222")
     fig.text(0.014, 0.486, "B", fontsize=19, fontweight="bold", va="top")
-    fig.text(
-        0.040, 0.483,
-        "Seed 2 (independent initialization): averaged prefix states + repeat clouds (top) above closed-loop trajectories (bottom)",
-        fontsize=12.4, fontweight="bold", va="top", color="#222",
-    )
+    fig.text(0.042, 0.481, "Seed 2", fontsize=12.4, fontweight="bold", va="top", color="#222")
 
     handles = [
         Line2D([0], [0], color=POS_COLORS[k], lw=2.8, label=f"pos {k} → {k+1}")

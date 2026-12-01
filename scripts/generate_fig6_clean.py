@@ -24,7 +24,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v4.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v5.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -177,10 +177,8 @@ def main():
     gs_L = gridspec.GridSpec(2, 2, left=0.060, right=0.465, top=0.870, bottom=0.165, wspace=0.22, hspace=0.30)
     gs_R = gridspec.GridSpec(2, 2, left=0.535, right=0.945, top=0.870, bottom=0.165, wspace=0.24, hspace=0.30)
 
-    fig.text(0.060, 0.945, "A. Final PCA readout: raw (top) & paired oracle excess (bottom)",
-             fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
-    fig.text(0.535, 0.945, "B. Early learning (all 100 PCs): raw (top) & paired oracle excess (bottom)",
-             fontsize=12.0, fontweight="bold", ha="left", va="center", color="#111111")
+    fig.text(0.015, 0.945, "A", fontsize=15.0, fontweight="bold", ha="left", va="center", color="#111111")
+    fig.text(0.495, 0.945, "B", fontsize=15.0, fontweight="bold", ha="left", va="center", color="#111111")
 
     ks = np.arange(1, 21)
     x_full = 23.8

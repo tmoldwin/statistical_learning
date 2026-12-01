@@ -20,7 +20,7 @@ from PIL import Image
 
 REPO = Path(r"c:\Code\statistical_learning")
 SRC_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v3.jpg"
-OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v6.jpg"
+OUT_IMG = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_v7.jpg"
 DEC_JSON = REPO / "experiments" / "eight_word_ate_at_demo_ns" / "rnn" / "plots" / "decoding" / "decoding_with_word_seed_mean.json"
 SEP_JSON = REPO / "experiments" / "eight_word_ate_at_demo_ns" / "rnn" / "plots" / "separation" / "20_feature_separation_summary_condensed.json"
 
@@ -72,7 +72,7 @@ def main():
     })
 
     fig = plt.figure(figsize=(pw / dpi, ph / dpi), dpi=dpi, facecolor="white")
-    gs = gridspec.GridSpec(1, 3, left=0.055, right=0.980, top=0.875, bottom=0.205, wspace=0.27)
+    gs = gridspec.GridSpec(1, 3, left=0.055, right=0.980, top=0.955, bottom=0.205, wspace=0.27)
 
     # ================= PANEL B1: Pairwise within / between / shuffle cosine similarity (seed 1) =================
     ax0 = fig.add_subplot(gs[0, 0])
@@ -98,7 +98,6 @@ def main():
     ]
     ax0.legend(handles=bar_leg, loc="upper right", frameon=True, facecolor="white",
                edgecolor="#DDDDDD", fontsize=6.8, handlelength=1.4, borderpad=0.35)
-    ax0.set_title("Pairwise cosine similarity\n(seed 1, n=28 prefixes)", fontsize=8.6, pad=5)
     ax0.set_ylabel("Cosine similarity")
     ax0.set_xticks(xs)
     ax0.set_xticklabels([BAR_LABELS[f] for f in BAR_ORDER], rotation=35, ha="right")
@@ -150,7 +149,6 @@ def main():
         ax.text(21.9, -0.04, "//", ha="center", va="center", fontsize=8.0,
                 fontweight="bold", color="#555555", clip_on=False, zorder=8)
 
-        ax.set_title(title, pad=7)
         ax.set_xlabel(xlabel)
         ax.set_ylabel("(accuracy − chance) / (1 − chance)")
         ax.set_xlim(1, 25.3)
@@ -167,6 +165,9 @@ def main():
     patch_img = Image.open(buf).convert("RGB").resize((pw, ph), Image.LANCZOS)
 
     out = base.copy()
+    # Remove redundant suptitle at top of Panel A (keep bold 'A' letter on left)
+    from PIL import ImageDraw
+    ImageDraw.Draw(out).rectangle([90, 0, W, 72], fill="white")
     out.paste(patch_img, (x0, y0))
     out.save(OUT_IMG, quality=95)
     print(f"Saved {OUT_IMG} ({OUT_IMG.stat().st_size // 1024} KB)")

@@ -30,7 +30,7 @@ from scipy.stats import gaussian_kde
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v6.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v7.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -426,9 +426,8 @@ def main():
         axA.plot(xs_fit, ys_fit, color="#111111", lw=1.9, zorder=4)
         axA.text(0.06, 0.92, f"$R^2$ = {r2_it:.2f}", transform=axA.transAxes,
                  fontsize=10, va="top", ha="left", color="#111111")
-    axA.set_title("iters to 3% word err", pad=6)
     axA.set_xlabel("DFA states")
-    axA.set_ylabel("log10 iters")
+    axA.set_ylabel("log10 iters to 3% err")
     axA.set_xlim(2, 52)
     axA.grid(True, alpha=0.25)
     add_panel_letter(axA, "A")
@@ -437,7 +436,6 @@ def main():
     axB = fig.add_subplot(gs_top[0, 1])
     for d in records:
         axB.plot(d["iters"], d["val_ce"], color=cmap(norm(d["dfa"])), lw=1.15, alpha=0.82)
-    axB.set_title("cross-entropy learning", pad=6)
     axB.set_xlabel("iteration")
     axB.set_ylabel("val CE / char")
     axB.set_xlim(0, 30500)
@@ -450,7 +448,6 @@ def main():
     for d in records:
         axC.plot(d["iters"], d["we"], color=cmap(norm(d["dfa"])), lw=1.15, alpha=0.82)
     axC.axhline(0.03, color="#555555", ls="--", lw=1.1, alpha=0.85)
-    axC.set_title("word-error learning", pad=6)
     axC.set_xlabel("iteration")
     axC.set_ylabel("word error")
     axC.set_xlim(0, 30500)
@@ -465,9 +462,8 @@ def main():
     for d in records:
         v = d["var_pct"]
         axD.plot(pc_x[: len(v)], v, color=cmap(norm(d["dfa"])), lw=1.15, alpha=0.85)
-    axD.set_title("closed-loop PC spectra", pad=6)
     axD.set_xlabel("PC index")
-    axD.set_ylabel("% variance")
+    axD.set_ylabel("% PC variance")
     axD.set_xlim(1, 20)
     axD.set_xticks([5, 10, 15, 20])
     axD.grid(True, alpha=0.25)
@@ -492,15 +488,11 @@ def main():
         used.add(best["rid"])
         raster_recs.append(best)
 
-    # Row E header aligned cleanly with Panel A's letter x-position
+    # Row E letter aligned cleanly with Panel A's letter x-position
     posA = axA.get_position()
     fig.text(
         posA.x0 - 0.16 * posA.width, 0.625, "E",
         fontsize=14.5, fontweight="bold", va="bottom", ha="left", color="#111111",
-    )
-    fig.text(
-        posA.x0, 0.625, "Population activity rasters across minimal DFA size",
-        fontsize=12.0, fontweight="normal", va="bottom", ha="left", color="#111111",
     )
 
     for col, d in enumerate(raster_recs):
@@ -548,7 +540,6 @@ def main():
         if xs_f is not None:
             axF.plot(xs_f, ys_f, color=col, lw=2.0, zorder=4)
     axF.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
-    axF.set_title("Within-label cosine", pad=6)
     axF.set_xlabel("DFA states")
     axF.set_ylabel("within-label cosine")
     axF.set_xlim(2, 52)
@@ -567,7 +558,6 @@ def main():
         if xs_f is not None:
             axG.plot(xs_f, ys_f, color=col, lw=2.0, zorder=4)
     axG.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
-    axG.set_title("Between-label cosine", pad=6)
     axG.set_xlabel("DFA states")
     axG.set_ylabel("between-label cosine")
     axG.set_xlim(2, 52)
@@ -586,7 +576,6 @@ def main():
         if xs_f is not None:
             axH.plot(xs_f, ys_f, color=col, lw=2.0, zorder=4)
     axH.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.75)
-    axH.set_title("Within − Between cosine", pad=6)
     axH.set_xlabel("DFA states")
     axH.set_ylabel("Δ cosine (within − between)")
     axH.set_xlim(2, 52)
@@ -616,9 +605,8 @@ def main():
         xs_f, ys_f, _ = fit_smooth_curve(dfas_ge10, means, kind="lin")
         if xs_f is not None:
             axI.plot(xs_f, ys_f, color=col, lw=2.0, zorder=4)
-    axI.set_title("Single-unit SI (DFA ≥ 10)", pad=6)
     axI.set_xlabel("DFA states")
-    axI.set_ylabel("mean SI ± s.e.m. (units)")
+    axI.set_ylabel("mean unit SI ± s.e.m.")
     axI.set_xlim(9, 52)
     axI.set_ylim(0.26, 0.54)
     axI.grid(True, alpha=0.25)

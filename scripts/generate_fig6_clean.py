@@ -26,7 +26,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v10.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v11.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -112,6 +112,10 @@ def compute_uniformity_curves(prog_grid: np.ndarray):
 def main():
     mp = json.loads((SCRATCH / "mixed_dfa_panels.json").read_text(encoding="utf-8"))
     ld = json.loads((SCRATCH / "learning_decode_by_dfa.json").read_text(encoding="utf-8"))
+    pref_50 = json.loads((SCRATCH / "prefix_decoding_50.json").read_text(encoding="utf-8"))
+    pref_final = pref_50["final"]
+    pref_early = pref_50["early"]
+    COL_PREFIX = "#332288"  # indigo (prefix / unminimized trie state)
 
     panels = sorted(mp["panels"], key=lambda p: p["n_dfa_states"])
     bin_low_panels = panels[:25]
@@ -234,6 +238,31 @@ def main():
                             zorder=6,
                         )
 
+            # Overlay prefix (unminimized trie state) decoding across the same DFA bin
+            p_bin = [d for d in pref_final if (d["n_dfa"] < 29 if bname == "low" else d["n_dfa"] >= 29)]
+            if p_bin:
+                p_curves = np.array([
+                    [v - (d["oracle_cc"] if subtract_oracle else 0.0) for v in d["by_k_cc"]]
+                    for d in p_bin
+                ], dtype=float)
+                p_fulls = np.array([
+                    d["full_cc"] - (d["oracle_cc"] if subtract_oracle else 0.0)
+                    for d in p_bin
+                ], dtype=float)
+                ym, yse = mean_sem(p_curves)
+                lo = np.clip(ym - yse, 0, 1) if not subtract_oracle else ym - yse
+                hi = np.clip(ym + yse, 0, 1) if not subtract_oracle else ym + yse
+                ax.fill_between(ks, lo, hi, color=COL_PREFIX, alpha=0.16, zorder=3)
+                ax.plot(ks, ym, color=COL_PREFIX, lw=2.1, zorder=4)
+                fm, fse = float(np.nanmean(p_fulls)), float(np.nanstd(p_fulls) / np.sqrt(len(p_fulls)))
+                ax.plot([20, x_full], [ym[-1], fm], color=COL_PREFIX, ls=":", lw=1.0, alpha=0.55, zorder=3)
+                ax.errorbar(
+                    [x_full], [fm], yerr=[fse],
+                    fmt="*", markersize=8.5, color=COL_PREFIX, ecolor=COL_PREFIX,
+                    elinewidth=1.2, capsize=2.2, markeredgecolor="white", markeredgewidth=0.35,
+                    zorder=6,
+                )
+
             ax.axvline(21.9, color="#DDDDDD", ls="-", lw=4.5, zorder=1)
             ax.text(21.9, ylim[0], "//", ha="center", va="center", fontsize=9.5,
                     fontweight="bold", color="#555555", clip_on=False, zorder=8)
@@ -276,6 +305,20 @@ def main():
                     ax.fill_between(prog_grid, lo, hi, color=col_c, alpha=0.18, zorder=3)
                     ax.plot(prog_grid, ym, color=col_c, lw=2.1, zorder=4)
 
+            # Overlay prefix (unminimized trie state) early learning curve
+            pe_bin = [d for d in pref_early if (d["n_dfa"] < 29 if bname == "low" else d["n_dfa"] >= 29)]
+            if pe_bin:
+                pe_interp = []
+                for d in pe_bin:
+                    oc = d["oracle_cc"] if subtract_oracle else 0.0
+                    vals = [v - oc for v in d["full_cc"]]
+                    pe_interp.append(np.interp(prog_grid, d["progress"], vals))
+                ym, yse = mean_sem(np.asarray(pe_interp, dtype=float))
+                lo = np.clip(ym - yse, 0, 1) if not subtract_oracle else ym - yse
+                hi = np.clip(ym + yse, 0, 1) if not subtract_oracle else ym + yse
+                ax.fill_between(prog_grid, lo, hi, color=COL_PREFIX, alpha=0.16, zorder=3)
+                ax.plot(prog_grid, ym, color=COL_PREFIX, lw=2.1, zorder=4)
+
             ax2 = ax.twinx()
             wa_m = 1.0 - we_m
             ax2.fill_between(prog_grid, np.clip(wa_m - we_se, 0, 1), np.clip(wa_m + we_se, 0, 1),
@@ -308,7 +351,7 @@ def main():
     feat_handles = [
         Line2D([0], [0], color=FEATURE_COLORS[f], lw=2.2, label=FEATURE_LABELS[f])
         for f in FEATURES
-    ]
+    ] + [Line2D([0], [0], color=COL_PREFIX, lw=2.2, label="prefix (trie state)")]
     ref_handles = [
         Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="DFA-state oracle (0.0)"),
         Line2D([0], [0], color="#444444", marker="*", markersize=8.5, ls="None", label="all 100 PCs (full H)"),
@@ -318,11 +361,11 @@ def main():
         handles=feat_handles,
         loc="center",
         bbox_to_anchor=(0.49, 0.378),
-        ncol=5,
+        ncol=6,
         frameon=False,
-        fontsize=9.8,
-        handlelength=2.0,
-        columnspacing=1.8,
+        fontsize=9.4,
+        handlelength=1.9,
+        columnspacing=1.5,
         handletextpad=0.5,
     )
     fig.legend(

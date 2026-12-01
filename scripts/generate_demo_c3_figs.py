@@ -431,7 +431,7 @@ def build_fig2(npz):
 
 
 def build_fig3(npz, summary):
-    out = FIG_DEMO / "fig03_pca_and_decoding_c3.jpg"
+    out = FIG_DEMO / "fig03_pca_and_decoding_c3_v2.jpg"
     rng = np.random.default_rng(11)
     long_words = [WORDS[int(rng.integers(0, len(WORDS)))] for _ in range(450)]
     hs_all, _, chars, dfa, lbl_all = forward_stream(npz, long_words)
@@ -520,16 +520,19 @@ def build_fig3(npz, summary):
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
 
+    DEC_FEATURES = ("char", "dfa", "position", "position_from_end", "word", "prefix")
+    DEC_COLORS = {**FEATURE_COLORS, "prefix": "#332288"}
+
     fig.text(0.015, 0.340, "B", fontsize=17, fontweight="bold", va="top")
     leg_handles = [
-        Line2D([0], [0], color=FEATURE_COLORS[f], lw=2.2, label=lbl)
+        Line2D([0], [0], color=DEC_COLORS[f], lw=2.2, label=lbl)
         for f, lbl in [
             ("char", "current char"), ("dfa", "DFA state"), ("position", "position from beginning"),
-            ("position_from_end", "position from end"), ("word", "word identity"),
+            ("position_from_end", "position from end"), ("word", "word identity"), ("prefix", "prefix (trie state)"),
         ]
     ] + [Line2D([0], [0], color="#666666", lw=1.2, ls="--", label="DFA-state oracle")]
     fig.legend(handles=leg_handles, loc="center", bbox_to_anchor=(0.52, 0.326),
-               ncol=6, frameon=False, fontsize=9.6, handlelength=1.8, columnspacing=1.4)
+               ncol=7, frameon=False, fontsize=8.8, handlelength=1.6, columnspacing=1.1)
 
     # Panel B: NO panel titles; Panel B1 = cosine similarity
     gsB = gridspec.GridSpec(1, 3, left=0.065, right=0.980, top=0.295, bottom=0.062, wspace=0.26)
@@ -565,11 +568,13 @@ def build_fig3(npz, summary):
         ("by_k_neurons", "full_hidden_neurons", "by_k_neurons_std", "# neurons  |  ★ = full (50)  |  15 draws"),
     ]):
         ax = fig.add_subplot(gsB[0, col + 1])
-        for f in FEATURES:
-            if f != "dfa":
-                ax.axhline(dec1[f]["dfa_oracle_cc"], color=FEATURE_COLORS[f], ls="--", lw=1.1, alpha=0.75, zorder=2)
-        for f in FEATURES:
-            col_c = FEATURE_COLORS[f]
+        for f in DEC_FEATURES:
+            if f != "dfa" and f in dec1:
+                ax.axhline(dec1[f]["dfa_oracle_cc"], color=DEC_COLORS[f], ls="--", lw=1.1, alpha=0.75, zorder=2)
+        for f in DEC_FEATURES:
+            if f not in dec1:
+                continue
+            col_c = DEC_COLORS[f]
             fd = dec1[f]
             ch = float(fd["null_chance"])
             ym = (np.asarray(fd[field], dtype=float)[:20] - ch) / (1.0 - ch)

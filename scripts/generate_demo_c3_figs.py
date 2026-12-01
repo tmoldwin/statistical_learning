@@ -601,7 +601,7 @@ def build_fig3(npz, summary):
 def build_fig_s1(npz):
     from scipy.stats import gaussian_kde
 
-    out = FIG_DEMO / "fig_example_units_c3_v2.jpg"
+    out = FIG_DEMO / "fig_example_units_c3_v3.jpg"
     rng = np.random.default_rng(11)
     long_words = [WORDS[int(rng.integers(0, len(WORDS)))] for _ in range(450)]
     hs_all, _, chars, dfa, lbl_all = forward_stream(npz, long_words)
@@ -737,8 +737,7 @@ def build_fig_s1(npz):
         col = FEATURE_COLORS[f]
         kde = gaussian_kde(vals, bw_method=0.28)
         y = kde(x_grid)
-        axB.fill_between(x_grid, 0, y, color=col, alpha=0.14, zorder=2)
-        axB.plot(x_grid, y, color=col, lw=2.2, label=f"{feat_names[f]} (mean {vals.mean():.2f})", zorder=3)
+        axB.plot(x_grid, y, color=col, lw=2.3, label=f"{feat_names[f]} (mean {vals.mean():.2f})", zorder=3)
         axB.axvline(float(vals.mean()), color=col, ls="--", lw=1.2, alpha=0.75, zorder=2)
     axB.set_xlim(0.0, 1.0)
     axB.set_ylim(bottom=0.0)

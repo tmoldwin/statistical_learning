@@ -26,7 +26,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v11.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v12.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -304,20 +304,6 @@ def main():
                     hi = np.clip(ym + yse, 0, 1) if not subtract_oracle else ym + yse
                     ax.fill_between(prog_grid, lo, hi, color=col_c, alpha=0.18, zorder=3)
                     ax.plot(prog_grid, ym, color=col_c, lw=2.1, zorder=4)
-
-            # Overlay prefix (unminimized trie state) early learning curve
-            pe_bin = [d for d in pref_early if (d["n_dfa"] < 29 if bname == "low" else d["n_dfa"] >= 29)]
-            if pe_bin:
-                pe_interp = []
-                for d in pe_bin:
-                    oc = d["oracle_cc"] if subtract_oracle else 0.0
-                    vals = [v - oc for v in d["full_cc"]]
-                    pe_interp.append(np.interp(prog_grid, d["progress"], vals))
-                ym, yse = mean_sem(np.asarray(pe_interp, dtype=float))
-                lo = np.clip(ym - yse, 0, 1) if not subtract_oracle else ym - yse
-                hi = np.clip(ym + yse, 0, 1) if not subtract_oracle else ym + yse
-                ax.fill_between(prog_grid, lo, hi, color=COL_PREFIX, alpha=0.16, zorder=3)
-                ax.plot(prog_grid, ym, color=COL_PREFIX, lw=2.1, zorder=4)
 
             ax2 = ax.twinx()
             wa_m = 1.0 - we_m

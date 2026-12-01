@@ -86,24 +86,32 @@ def eval_word_by_pos(hs: np.ndarray, words_t: np.ndarray, pos_t: np.ndarray, dfa
     K = len(uniq_w)
     chance = 1.0 / K
 
-    pca5 = PCA(n_components=min(5, hs.shape[1])).fit_transform(hs)
+    pca10_all = PCA(n_components=min(10, hs.shape[1])).fit_transform(hs)
+    pca5 = pca10_all[:, : min(5, pca10_all.shape[1])]
+    pca10 = pca10_all
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
 
     pred_full = np.empty_like(y)
+    pred_pca10 = np.empty_like(y)
     pred_pca5 = np.empty_like(y)
     for tr, te in skf.split(hs, y):
         clf_f = LogisticRegression(max_iter=300, C=2.0)
         clf_f.fit(hs[tr], y[tr])
         pred_full[te] = clf_f.predict(hs[te])
 
-        clf_p = LogisticRegression(max_iter=300, C=2.0)
-        clf_p.fit(pca5[tr], y[tr])
-        pred_pca5[te] = clf_p.predict(pca5[te])
+        clf_10 = LogisticRegression(max_iter=300, C=2.0)
+        clf_10.fit(pca10[tr], y[tr])
+        pred_pca10[te] = clf_10.predict(pca10[te])
+
+        clf_5 = LogisticRegression(max_iter=300, C=2.0)
+        clf_5.fit(pca5[tr], y[tr])
+        pred_pca5[te] = clf_5.predict(pca5[te])
 
     dfa_majority = {st: Counter(y[dfa_t == st]).most_common(1)[0][0] for st in set(dfa_t)}
     pred_oracle = np.array([dfa_majority[st] for st in dfa_t], dtype=int)
 
     acc_full = np.full(max_pos, np.nan)
+    acc_pca10 = np.full(max_pos, np.nan)
     acc_pca5 = np.full(max_pos, np.nan)
     acc_orac = np.full(max_pos, np.nan)
     for p in range(max_pos):
@@ -111,9 +119,10 @@ def eval_word_by_pos(hs: np.ndarray, words_t: np.ndarray, pos_t: np.ndarray, dfa
         if len(idx) < 20 or len(set(y[idx])) < 2:
             continue
         acc_full[p] = (float(np.mean(pred_full[idx] == y[idx])) - chance) / (1.0 - chance)
+        acc_pca10[p] = (float(np.mean(pred_pca10[idx] == y[idx])) - chance) / (1.0 - chance)
         acc_pca5[p] = (float(np.mean(pred_pca5[idx] == y[idx])) - chance) / (1.0 - chance)
         acc_orac[p] = (float(np.mean(pred_oracle[idx] == y[idx])) - chance) / (1.0 - chance)
-    return acc_full, acc_pca5, acc_orac
+    return acc_full, acc_pca10, acc_pca5, acc_orac
 
 
 def mean_sem(arr: np.ndarray):

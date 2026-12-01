@@ -195,34 +195,31 @@ def train_and_track(words: list[str], n_dfa: int, seed: int = 1, H: int = 100):
     }
 
 
+def _worker(args):
+    n_dfa, rid, words = args
+    torch.set_num_threads(1)
+    return train_and_track(words, n_dfa, seed=1, H=100)
+
+
 def main():
+    from concurrent.futures import ProcessPoolExecutor
+
     runs = []
     for r in vmd.iter_runs():
         words = list(r["words"])
-        if len(words) < 3:
+        if len(words) < 2:
             continue
         n_dfa = len(build_minimized_vocabulary_automaton(words).dfa.states)
         runs.append((n_dfa, int(r["run_id"]), words))
     runs.sort(key=lambda x: x[0])
 
-    # Select 10 evenly spaced vocabularies across minimal DFA 8 -> 49
-    targets = [8, 12, 16, 20, 24, 28, 33, 38, 43, 49]
-    used = set()
-    selected = []
-    for t in targets:
-        cand = [x for x in runs if x[1] not in used]
-        best = min(cand, key=lambda x: abs(x[0] - t))
-        used.add(best[1])
-        selected.append(best)
-    selected.sort(key=lambda x: x[0])
-
-    print(f"Tracking last-letter word readout over training for {len(selected)} vocabularies...", flush=True)
-    out = []
-    for n_dfa, rid, words in selected:
-        out.append(train_and_track(words, n_dfa, seed=1, H=100))
+    print(f"Tracking last-letter word readout over training for ALL {len(runs)} multi-word vocabularies (parallel)...", flush=True)
+    with ProcessPoolExecutor(max_workers=6) as ex:
+        out = list(ex.map(_worker, runs))
+    out.sort(key=lambda d: d["n_dfa"])
 
     OUT_JSON.write_text(json.dumps(out, indent=2), encoding="utf-8")
-    print(f"Saved {OUT_JSON}", flush=True)
+    print(f"Saved {OUT_JSON} ({len(out)} vocabularies)", flush=True)
 
 
 if __name__ == "__main__":

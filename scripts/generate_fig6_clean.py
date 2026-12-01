@@ -26,7 +26,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v8.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v9.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -183,6 +183,7 @@ def main():
     fig.text(0.015, 0.968, "A", fontsize=15.5, fontweight="bold", ha="left", va="center", color="#111111")
     fig.text(0.490, 0.968, "B", fontsize=15.5, fontweight="bold", ha="left", va="center", color="#111111")
     fig.text(0.015, 0.300, "C", fontsize=15.5, fontweight="bold", ha="left", va="center", color="#111111")
+    fig.text(0.708, 0.300, "D", fontsize=15.5, fontweight="bold", ha="left", va="center", color="#111111")
 
     ks = np.arange(1, 21)
     x_full = 23.8
@@ -341,9 +342,9 @@ def main():
     from plot_word_readout_by_position import rollout_model, eval_word_by_pos
 
     runs = list(vmd.iter_runs())
-    m_end_raw = {"full": [], "pca5": []}
-    m_end_pair = {"full": [], "pca5": []}
-    dfa_list, last_full, last_pca5, last_orac = [], [], [], []
+    m_end_raw = {"full": [], "pca10": [], "pca5": []}
+    m_end_pair = {"full": [], "pca10": [], "pca5": []}
+    dfa_list, last_full, last_pca10, last_pca5, last_orac = [], [], [], [], []
     for r in runs:
         words = list(r["words"])
         if len(words) < 3:
@@ -355,19 +356,23 @@ def main():
         re = eval_word_by_pos(hs, w_t, pe, ds, max_pos=6)
         if re is None:
             continue
-        f_e, p_e, o_e = re
+        f_e, p10_e, p5_e, o_e = re
         m_end_raw["full"].append(f_e)
-        m_end_raw["pca5"].append(p_e)
+        m_end_raw["pca10"].append(p10_e)
+        m_end_raw["pca5"].append(p5_e)
         m_end_pair["full"].append(f_e - o_e)
-        m_end_pair["pca5"].append(p_e - o_e)
+        m_end_pair["pca10"].append(p10_e - o_e)
+        m_end_pair["pca5"].append(p5_e - o_e)
         if np.isfinite(f_e[0]):
             dfa_list.append(n_dfa)
             last_full.append(float(f_e[0]))
-            last_pca5.append(float(p_e[0]))
+            last_pca10.append(float(p10_e[0]))
+            last_pca5.append(float(p5_e[0]))
             last_orac.append(float(o_e[0]))
 
-    COL_FULL = "#D55E00"  # word identity canonical color
-    COL_PCA5 = "#0072B2"  # dominant DFA subspace (top 5 PCs)
+    COL_FULL = "#D55E00"   # vermilion (full 100 units)
+    COL_PCA10 = "#009E73"  # emerald (top 10 PCs)
+    COL_PCA5 = "#0072B2"   # blue (top 5 PCs)
     xs_pos = np.arange(6)
 
     # C1 (Col 0): Raw word readout vs letters remaining until word end
@@ -379,13 +384,13 @@ def main():
         axC = fig.add_subplot(gs_C[0, col])
         if paired:
             axC.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
-        for key, col_c, mk in [("full", COL_FULL, "o"), ("pca5", COL_PCA5, "s")]:
+        for key, col_c, mk in [("full", COL_FULL, "o"), ("pca10", COL_PCA10, "D"), ("pca5", COL_PCA5, "s")]:
             arr = np.asarray(data_dict[key], dtype=float)
             ym, yse = mean_sem(arr)
             ym, yse = ym[::-1], yse[::-1]
             mask = np.isfinite(ym)
-            axC.fill_between(xs_pos[mask], ym[mask] - yse[mask], ym[mask] + yse[mask], color=col_c, alpha=0.18, zorder=2)
-            axC.plot(xs_pos[mask], ym[mask], color=col_c, lw=2.2, marker=mk, markersize=5.2,
+            axC.fill_between(xs_pos[mask], ym[mask] - yse[mask], ym[mask] + yse[mask], color=col_c, alpha=0.16, zorder=2)
+            axC.plot(xs_pos[mask], ym[mask], color=col_c, lw=2.1, marker=mk, markersize=5.0,
                      markeredgecolor="white", markeredgewidth=0.45, zorder=4)
         axC.set_xticks(xs_pos)
         axC.set_xticklabels([f"{int(v)}" + ("\n(end)" if v == 0 else "") for v in xs_pos[::-1]])
@@ -401,14 +406,14 @@ def main():
     axC3 = fig.add_subplot(gs_C[0, 2])
     dfa_arr = np.asarray(dfa_list, dtype=float)
     lf_arr = np.asarray(last_full, dtype=float)
+    l10_arr = np.asarray(last_pca10, dtype=float)
     lp_arr = np.asarray(last_pca5, dtype=float)
-    lo_arr = np.asarray(last_orac, dtype=float)
     axC3.axhline(0.0, color="#333333", ls="--", lw=1.1, alpha=0.75, zorder=1)
     axC3.scatter(dfa_arr, lf_arr, s=26, color=COL_FULL, alpha=0.82, edgecolors="white", linewidths=0.35, zorder=4)
+    axC3.scatter(dfa_arr, l10_arr, s=24, marker="D", color=COL_PCA10, alpha=0.80, edgecolors="white", linewidths=0.35, zorder=4)
     axC3.scatter(dfa_arr, lp_arr, s=24, marker="s", color=COL_PCA5, alpha=0.78, edgecolors="white", linewidths=0.35, zorder=3)
-    # Smooth linear trend lines
     xs_fit = np.linspace(dfa_arr.min(), dfa_arr.max(), 100)
-    for y_arr, col_c in [(lf_arr, COL_FULL), (lp_arr, COL_PCA5)]:
+    for y_arr, col_c in [(lf_arr, COL_FULL), (l10_arr, COL_PCA10), (lp_arr, COL_PCA5)]:
         c_lin = np.polyfit(dfa_arr, y_arr, 1)
         axC3.plot(xs_fit, np.polyval(c_lin, xs_fit), color=col_c, lw=2.0, zorder=5)
     axC3.set_xlabel("DFA states")
@@ -420,7 +425,7 @@ def main():
     axC3.spines["top"].set_visible(False)
     axC3.spines["right"].set_visible(False)
 
-    # C4 (Col 3): Last-letter (end) word readout over training, colored by DFA size (viridis)
+    # Panel D (Col 3): Last-letter (end) word readout over training, colored by DFA size (viridis)
     axC4 = fig.add_subplot(gs_C[0, 3])
     traj_path = SCRATCH / "last_letter_over_training.json"
     traj_data = json.loads(traj_path.read_text(encoding="utf-8"))
@@ -428,7 +433,7 @@ def main():
     norm = Normalize(vmin=4, vmax=49)
     for rec in traj_data:
         col_d = cmap(norm(rec["n_dfa"]))
-        axC4.plot(rec["iters"], rec["last_letter_cc"], color=col_d, lw=1.9, alpha=0.90, zorder=3)
+        axC4.plot(rec["iters"], rec["last_letter_cc"], color=col_d, lw=1.25, alpha=0.80, zorder=3)
     axC4.axhline(0.0, color="#333333", ls="--", lw=1.1, alpha=0.75, zorder=1)
     axC4.set_xlabel("iteration")
     axC4.set_ylabel("word-end readout\n(chance-corr.)")
@@ -438,7 +443,7 @@ def main():
     axC4.spines["top"].set_visible(False)
     axC4.spines["right"].set_visible(False)
 
-    # Dedicated viridis colorbar in right gutter aligned to C4
+    # Dedicated viridis colorbar in right gutter aligned to D
     posC4 = axC4.get_position()
     cax = fig.add_axes([0.935, posC4.y0 + 0.008, 0.011, posC4.height - 0.016])
     sm = ScalarMappable(norm=norm, cmap=cmap)
@@ -450,18 +455,19 @@ def main():
     # Bottom legend for Row C (Cols 1-3)
     c_handles = [
         Line2D([0], [0], color=COL_FULL, lw=2.2, marker="o", markersize=5.6, label="full hidden state (all 100 units)"),
-        Line2D([0], [0], color=COL_PCA5, lw=2.2, marker="s", markersize=5.6, label="top 5 PCs (dominant DFA subspace)"),
+        Line2D([0], [0], color=COL_PCA10, lw=2.2, marker="D", markersize=5.2, label="top 10 PCs"),
+        Line2D([0], [0], color=COL_PCA5, lw=2.2, marker="s", markersize=5.4, label="top 5 PCs (dominant DFA subspace)"),
         Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="DFA-state oracle (0.0)"),
     ]
     fig.legend(
         handles=c_handles,
         loc="lower center",
         bbox_to_anchor=(0.49, 0.008),
-        ncol=3,
+        ncol=4,
         frameon=False,
-        fontsize=9.5,
-        handlelength=2.1,
-        columnspacing=2.2,
+        fontsize=9.4,
+        handlelength=2.0,
+        columnspacing=1.8,
     )
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

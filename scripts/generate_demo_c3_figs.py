@@ -256,7 +256,7 @@ def build_fig1c(npz):
 
 
 def build_fig2(npz):
-    out = FIG_DEMO / "fig02_dfa_act_prob_corr_c3_v2.jpg"
+    out = FIG_DEMO / "fig02_dfa_act_prob_corr_c3_v3.jpg"
     dfa = build_minimized_vocabulary_automaton(list(WORDS))
     states = sorted(dfa.dfa.states)
     state_to_color = {s: DFA_PALETTE[i % len(DFA_PALETTE)] for i, s in enumerate(states)}
@@ -281,10 +281,12 @@ def build_fig2(npz):
     fig = plt.figure(figsize=(16.0, 14.0), facecolor="white")
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.linewidth": 0.9})
 
-    # Panel A: 9-state Minimal DFA (no panel title)
-    axA = fig.add_axes([0.03, 0.54, 0.44, 0.41])
-    axA.axis("off")
-    fig.text(0.018, 0.968, "A", fontsize=17, fontweight="bold", va="top")
+    # Panel A: Color-matched Prefix Tree (Trie: 23 prefixes, top) above Minimal DFA (9 states, bottom)
+    axA_top = fig.add_axes([0.025, 0.742, 0.455, 0.232])
+    axA_bot = fig.add_axes([0.025, 0.518, 0.455, 0.215])
+    axA_top.axis("off")
+    axA_bot.axis("off")
+    fig.text(0.018, 0.976, "A", fontsize=17, fontweight="bold", va="top")
 
     st_prefs = {s: [] for s in states}
     for p, s in zip(uniq_p, cond_dfa):
@@ -299,19 +301,69 @@ def build_fig2(npz):
                 return s
         return dfa.dfa.start
 
+    accept_set = set(dfa.dfa.finals)
+
+    # --- Top of Panel A: Unfolded Prefix Tree (Trie, 23 prefixes, colored by minimal DFA state) ---
+    axA_top.text(0.01, 0.96, "Prefix tree (trie; 23 prefixes, colored by minimal DFA state)",
+                 fontsize=9.2, fontweight="bold", color="#332288", va="top")
+    trie_pos = {
+        "ε":     (0.04, 0.47),
+        "c":     (0.20, 0.84), "ca":  (0.39, 0.84), "cat":  (0.58, 0.84),
+        "h":     (0.20, 0.69), "ha":  (0.39, 0.69), "hat":  (0.58, 0.69),
+        "a":     (0.20, 0.54), "at":  (0.39, 0.54), "ate":  (0.58, 0.54),
+        "p":     (0.20, 0.34), "pl":  (0.37, 0.34),
+        "pla":   (0.56, 0.41), "plat":(0.75, 0.41), "plate":(0.93, 0.41),
+        "plu":   (0.56, 0.28), "plum":(0.75, 0.28),
+        "s":     (0.20, 0.14), "sl":  (0.37, 0.14),
+        "sla":   (0.56, 0.19), "slat":(0.75, 0.19), "slate":(0.93, 0.19),
+        "slu":   (0.56, 0.06), "slum":(0.75, 0.06),
+    }
+    trie_edges = [
+        ("ε", "c"), ("c", "ca"), ("ca", "cat"),
+        ("ε", "h"), ("h", "ha"), ("ha", "hat"),
+        ("ε", "a"), ("a", "at"), ("at", "ate"),
+        ("ε", "p"), ("p", "pl"), ("pl", "pla"), ("pla", "plat"), ("plat", "plate"),
+        ("pl", "plu"), ("plu", "plum"),
+        ("ε", "s"), ("s", "sl"), ("sl", "sla"), ("sla", "slat"), ("slat", "slate"),
+        ("sl", "slu"), ("slu", "slum"),
+    ]
+    for p0, p1 in trie_edges:
+        x0, y0 = trie_pos[p0]
+        x1, y1 = trie_pos[p1]
+        axA_top.add_patch(FancyArrowPatch(
+            (x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=8.5,
+            lw=1.0, color="#666666", shrinkA=11, shrinkB=11, zorder=2,
+        ))
+    word_set = set(WORDS)
+    for p, (x, y) in trie_pos.items():
+        st = find_st(p)
+        col = state_to_color[st]
+        is_w = p in word_set
+        axA_top.text(
+            x, y, p, fontsize=7.6 if len(p) <= 3 else 7.0,
+            fontweight="bold" if is_w else "medium",
+            ha="center", va="center", color="#111111",
+            bbox=dict(boxstyle="round,pad=0.22" if not is_w else "round,pad=0.24",
+                      fc="white", ec=col, lw=2.2 if is_w else 1.5),
+            zorder=4,
+        )
+    axA_top.set_xlim(-0.02, 1.01)
+    axA_top.set_ylim(-0.02, 1.01)
+
+    # --- Bottom of Panel A: Minimal DFA (9 states, exact matching colors) ---
+    axA_bot.text(0.01, 0.98, "Minimal DFA (9 states)", fontsize=9.2, fontweight="bold", color="#0072B2", va="top")
     coords = {
-        find_st("ε"): (0.06, 0.50),
-        find_st("c"): (0.28, 0.85),
-        find_st("ca"): (0.58, 0.85),
-        find_st("p"): (0.20, 0.22),
-        find_st("pl"): (0.38, 0.22),
-        find_st("plu"): (0.64, 0.14),
-        find_st("a"): (0.49, 0.52),
-        find_st("at"): (0.71, 0.52),
-        find_st("ate"): (0.91, 0.50),
+        find_st("ε"):   (0.06, 0.48),
+        find_st("c"):   (0.28, 0.82),
+        find_st("ca"):  (0.58, 0.82),
+        find_st("p"):   (0.20, 0.19),
+        find_st("pl"):  (0.38, 0.19),
+        find_st("plu"): (0.64, 0.12),
+        find_st("a"):   (0.49, 0.48),
+        find_st("at"):  (0.71, 0.48),
+        find_st("ate"): (0.91, 0.48),
     }
 
-    accept_set = set(dfa.dfa.finals)
     edge_labels = {}
     for (s0, ch), s1 in dfa.dfa.delta.items():
         edge_labels.setdefault((s0, s1), []).append(ch)
@@ -321,38 +373,39 @@ def build_fig2(npz):
         x0, y0 = coords[s0]
         x1, y1 = coords[s1]
         rad = -0.14 if (s0 == find_st("ca") and s1 == find_st("ate")) else (0.16 if (s0 == find_st("plu") and s1 == find_st("ate")) else 0.0)
-        axA.add_patch(FancyArrowPatch(
+        axA_bot.add_patch(FancyArrowPatch(
             (x0, y0), (x1, y1), connectionstyle=f"arc3,rad={rad}",
-            arrowstyle="-|>", mutation_scale=14, lw=1.45, color="#444444",
-            shrinkA=24, shrinkB=24, zorder=2,
+            arrowstyle="-|>", mutation_scale=11, lw=1.25, color="#444444",
+            shrinkA=18, shrinkB=18, zorder=2,
         ))
-        mx = 0.5 * (x0 + x1) + (0.035 if rad < 0 else (-0.025 if rad > 0 else 0.0))
-        my = 0.5 * (y0 + y1) + (0.045 if abs(y1 - y0) < 0.05 else 0.025)
-        axA.text(mx, my, "/".join(sorted(chs_e)), fontsize=9.5, fontweight="bold",
-                 ha="center", va="center", color="#222",
-                 bbox=dict(boxstyle="round,pad=0.14", fc="white", ec="none", alpha=0.88), zorder=4)
+        mx = 0.5 * (x0 + x1) + (0.032 if rad < 0 else (-0.022 if rad > 0 else 0.0))
+        my = 0.5 * (y0 + y1) + (0.055 if abs(y1 - y0) < 0.05 else 0.028)
+        axA_bot.text(mx, my, "/".join(sorted(chs_e)), fontsize=8.4, fontweight="bold",
+                     ha="center", va="center", color="#222",
+                     bbox=dict(boxstyle="round,pad=0.10", fc="white", ec="none", alpha=0.88), zorder=4)
 
     for s, (x, y) in coords.items():
         col = state_to_color[s]
         is_acc = s in accept_set
-        r_outer = 0.088 if len(st_prefs[s]) >= 5 else 0.058
-        axA.add_patch(Circle((x, y), r_outer, fc="white", ec=col, lw=2.8, zorder=3))
-        if is_acc:
-            axA.add_patch(Circle((x, y), r_outer - 0.011, fc="none", ec=col, lw=1.5, zorder=3))
         lbls = [p for p in st_prefs[s] if p != "ε"] if len(st_prefs[s]) > 1 else st_prefs[s]
         if len(lbls) >= 5:
             txt = "\n".join([", ".join(lbls[:2]), ", ".join(lbls[2:5]), ", ".join(lbls[5:])])
-            fs = 7.6
+            fs = 6.9
         elif len(lbls) >= 3:
             txt = "\n".join(lbls)
-            fs = 8.4
+            fs = 7.5
         else:
             txt = "\n".join(lbls)
-            fs = 9.4
-        axA.text(x, y, txt, fontsize=fs, fontweight="bold" if is_acc else "medium",
-                 ha="center", va="center", color="#111111", zorder=5)
-    axA.set_xlim(-0.04, 1.03)
-    axA.set_ylim(0.0, 1.0)
+            fs = 8.2
+        axA_bot.text(
+            x, y, txt, fontsize=fs, fontweight="bold" if is_acc else "medium",
+            ha="center", va="center", color="#111111",
+            bbox=dict(boxstyle="round,pad=0.32" if is_acc else "circle,pad=0.28",
+                      fc="white", ec=col, lw=2.6 if is_acc else 2.2),
+            zorder=5,
+        )
+    axA_bot.set_xlim(-0.02, 1.02)
+    axA_bot.set_ylim(-0.04, 1.04)
 
     # Panel B: Sequential h + P(next) (no panel title)
     fig.text(0.505, 0.968, "B", fontsize=17, fontweight="bold", va="top")
@@ -431,7 +484,7 @@ def build_fig2(npz):
 
 
 def build_fig3(npz, summary):
-    out = FIG_DEMO / "fig03_pca_and_decoding_c3_v2.jpg"
+    out = FIG_DEMO / "fig03_pca_and_decoding_c3_v3.jpg"
     rng = np.random.default_rng(11)
     long_words = [WORDS[int(rng.integers(0, len(WORDS)))] for _ in range(450)]
     hs_all, _, chars, dfa, lbl_all = forward_stream(npz, long_words)
@@ -534,31 +587,57 @@ def build_fig3(npz, summary):
     fig.legend(handles=leg_handles, loc="center", bbox_to_anchor=(0.52, 0.326),
                ncol=7, frameon=False, fontsize=8.8, handlelength=1.6, columnspacing=1.1)
 
-    # Panel B: NO panel titles; Panel B1 = cosine similarity
+    # Panel B: NO panel titles; Panel B1 = 6-feature single-timestep cosine similarity
+    # (prefix = same trie node repeats; DFA/char/pos/word = same feature across DISTINCT prefixes)
     gsB = gridspec.GridSpec(1, 3, left=0.065, right=0.980, top=0.295, bottom=0.062, wspace=0.26)
     s1 = summary["1"]
-    csep = s1["cos_sep"]
     dec1 = s1["decoding"]
 
+    hs_t = hs_all[:600]
+    u_t = hs_t / (np.linalg.norm(hs_t, axis=1, keepdims=True) + 1e-12)
+    C_t = u_t @ u_t.T
+    iu_t, ju_t = np.triu_indices(len(hs_t), k=1)
+    pref_arr = np.array(lbl_all["prefix"][:600])
+    same_p_mask = (pref_arr[iu_t] == pref_arr[ju_t])
+    rng_sh = np.random.default_rng(0)
+
+    BAR6_ORDER = ("prefix", "dfa", "char", "position", "position_from_end", "word")
+    BAR6_LABELS = {
+        "prefix": "prefix\n(trie)", "dfa": "DFA\n(diff pref)", "char": "char",
+        "position": "pos begin", "position_from_end": "pos end", "word": "word",
+    }
+
     axB1 = fig.add_subplot(gsB[0, 0])
-    xs = np.arange(len(BAR_ORDER))
-    bw = 0.26
-    for i, f in enumerate(BAR_ORDER):
-        col = FEATURE_COLORS[f]
-        axB1.bar(i - bw, csep[f]["within"], width=bw, color=col, alpha=0.95, edgecolor=col, lw=0.6, zorder=3)
-        axB1.bar(i, csep[f]["between"], width=bw, color=col, alpha=0.45, edgecolor=col, lw=0.6, zorder=3)
-        axB1.bar(i + bw, csep[f]["shuffle"], width=bw, color=col, alpha=0.20, edgecolor=col, lw=0.7, hatch="//", zorder=3)
+    xs = np.arange(len(BAR6_ORDER))
+    bw = 0.25
+    for i, f in enumerate(BAR6_ORDER):
+        col = DEC_COLORS[f]
+        arr = np.array(lbl_all[f][:600])
+        same = (arr[iu_t] == arr[ju_t])
+        w_mask = same if f == "prefix" else (same & (~same_p_mask))
+        b_mask = ~same
+        w_val = float(C_t[iu_t[w_mask], ju_t[w_mask]].mean())
+        b_val = float(C_t[iu_t[b_mask], ju_t[b_mask]].mean())
+        sh_vals = []
+        for _ in range(30):
+            perm = rng_sh.permutation(arr)
+            sm_p = (perm[iu_t] == perm[ju_t])
+            sh_vals.append(float(C_t[iu_t[sm_p], ju_t[sm_p]].mean()))
+        s_val = float(np.mean(sh_vals))
+        axB1.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor=col, lw=0.6, zorder=3)
+        axB1.bar(i, b_val, width=bw, color=col, alpha=0.45, edgecolor=col, lw=0.6, zorder=3)
+        axB1.bar(i + bw, s_val, width=bw, color=col, alpha=0.20, edgecolor=col, lw=0.7, hatch="//", zorder=3)
     axB1.axhline(0.0, color="#666666", lw=0.8, zorder=2)
     bar_leg = [
         Patch(facecolor="#444444", alpha=0.95, edgecolor="#444444", label="within"),
         Patch(facecolor="#444444", alpha=0.45, edgecolor="#444444", label="between"),
         Patch(facecolor="#444444", alpha=0.20, edgecolor="#444444", hatch="//", label="shuffle within"),
     ]
-    axB1.legend(handles=bar_leg, loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=7.6)
+    axB1.legend(handles=bar_leg, loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=7.4)
     axB1.set_ylabel("Cosine similarity", fontsize=9.2)
     axB1.set_xticks(xs)
-    axB1.set_xticklabels([BAR_LABELS[f] for f in BAR_ORDER], rotation=32, ha="right", fontsize=8.8)
-    axB1.set_ylim(-0.22, 1.02)
+    axB1.set_xticklabels([BAR6_LABELS[f] for f in BAR6_ORDER], rotation=28, ha="right", fontsize=8.2)
+    axB1.set_ylim(-0.18, 1.05)
     axB1.grid(True, axis="y", alpha=0.22, zorder=0)
 
     ks = np.arange(1, 21)

@@ -47,7 +47,7 @@ def rollout_model(npz, words: list[str], n_steps: int = 1800, burn: int = 200, s
     dfa = build_minimized_vocabulary_automaton(list(words))
     rng = np.random.default_rng(seed)
 
-    seq_c, w_lbl, pb, pe, ds = [], [], [], [], []
+    seq_c, w_lbl, pb, pe, ds, prefs = [], [], [], [], [], []
     while len(seq_c) < n_steps + burn:
         w = words[int(rng.integers(0, len(words)))]
         L = len(w)
@@ -59,6 +59,7 @@ def rollout_model(npz, words: list[str], n_steps: int = 1800, burn: int = 200, s
             pb.append(i)
             pe.append(L - 1 - i)
             ds.append(st)
+            prefs.append(w[: i + 1])
 
     H = Whh.shape[0]
     h = np.zeros(H, dtype=float)
@@ -74,10 +75,11 @@ def rollout_model(npz, words: list[str], n_steps: int = 1800, burn: int = 200, s
         np.array(pb[s], dtype=int),
         np.array(pe[s], dtype=int),
         np.array(ds[s]),
+        np.array(prefs[s]),
     )
 
 
-def eval_word_by_pos(hs: np.ndarray, words_t: np.ndarray, pos_t: np.ndarray, dfa_t: np.ndarray, max_pos: int = 6):
+def eval_word_by_pos(hs: np.ndarray, words_t: np.ndarray, pos_t: np.ndarray, dfa_t: np.ndarray, pref_t: np.ndarray, max_pos: int = 6):
     uniq_w = sorted(set(words_t))
     if len(uniq_w) < 2:
         return None
@@ -110,10 +112,14 @@ def eval_word_by_pos(hs: np.ndarray, words_t: np.ndarray, pos_t: np.ndarray, dfa
     dfa_majority = {st: Counter(y[dfa_t == st]).most_common(1)[0][0] for st in set(dfa_t)}
     pred_oracle = np.array([dfa_majority[st] for st in dfa_t], dtype=int)
 
+    pref_majority = {pf: Counter(y[pref_t == pf]).most_common(1)[0][0] for pf in set(pref_t)}
+    pred_pref_oracle = np.array([pref_majority[pf] for pf in pref_t], dtype=int)
+
     acc_full = np.full(max_pos, np.nan)
     acc_pca10 = np.full(max_pos, np.nan)
     acc_pca5 = np.full(max_pos, np.nan)
     acc_orac = np.full(max_pos, np.nan)
+    acc_pref = np.full(max_pos, np.nan)
     for p in range(max_pos):
         idx = np.where(pos_t == p)[0]
         if len(idx) < 20 or len(set(y[idx])) < 2:
@@ -122,7 +128,8 @@ def eval_word_by_pos(hs: np.ndarray, words_t: np.ndarray, pos_t: np.ndarray, dfa
         acc_pca10[p] = (float(np.mean(pred_pca10[idx] == y[idx])) - chance) / (1.0 - chance)
         acc_pca5[p] = (float(np.mean(pred_pca5[idx] == y[idx])) - chance) / (1.0 - chance)
         acc_orac[p] = (float(np.mean(pred_oracle[idx] == y[idx])) - chance) / (1.0 - chance)
-    return acc_full, acc_pca10, acc_pca5, acc_orac
+        acc_pref[p] = (float(np.mean(pred_pref_oracle[idx] == y[idx])) - chance) / (1.0 - chance)
+    return acc_full, acc_pca10, acc_pca5, acc_orac, acc_pref
 
 
 def mean_sem(arr: np.ndarray):

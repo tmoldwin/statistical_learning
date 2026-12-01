@@ -26,7 +26,7 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v9.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v10.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -342,8 +342,8 @@ def main():
     from plot_word_readout_by_position import rollout_model, eval_word_by_pos
 
     runs = list(vmd.iter_runs())
-    m_end_raw = {"full": [], "pca10": [], "pca5": []}
-    m_end_pair = {"full": [], "pca10": [], "pca5": []}
+    m_end_raw = {"full": [], "pca10": [], "pca5": [], "orac": [], "pref": []}
+    m_end_pair = {"full": [], "pca10": [], "pca5": [], "pref": []}
     dfa_list, last_full, last_pca10, last_pca5, last_orac = [], [], [], [], []
     for r in runs:
         words = list(r["words"])
@@ -352,17 +352,20 @@ def main():
         rid = f"r{int(r['run_id']):02d}"
         npz = np.load(CKPT_DIR / f"{rid}_seed1.npz", allow_pickle=True)
         n_dfa = len(build_minimized_vocabulary_automaton(words).dfa.states)
-        hs, w_t, pb, pe, ds = rollout_model(npz, words, n_steps=1800, seed=42)
-        re = eval_word_by_pos(hs, w_t, pe, ds, max_pos=6)
+        hs, w_t, pb, pe, ds, pf = rollout_model(npz, words, n_steps=1800, seed=42)
+        re = eval_word_by_pos(hs, w_t, pe, ds, pf, max_pos=6)
         if re is None:
             continue
-        f_e, p10_e, p5_e, o_e = re
+        f_e, p10_e, p5_e, o_e, pf_e = re
         m_end_raw["full"].append(f_e)
         m_end_raw["pca10"].append(p10_e)
         m_end_raw["pca5"].append(p5_e)
+        m_end_raw["orac"].append(o_e)
+        m_end_raw["pref"].append(pf_e)
         m_end_pair["full"].append(f_e - o_e)
         m_end_pair["pca10"].append(p10_e - o_e)
         m_end_pair["pca5"].append(p5_e - o_e)
+        m_end_pair["pref"].append(pf_e - o_e)
         if np.isfinite(f_e[0]):
             dfa_list.append(n_dfa)
             last_full.append(float(f_e[0]))
@@ -373,17 +376,31 @@ def main():
     COL_FULL = "#D55E00"   # vermilion (full 100 units)
     COL_PCA10 = "#009E73"  # emerald (top 10 PCs)
     COL_PCA5 = "#0072B2"   # blue (top 5 PCs)
+    COL_PREF = "#111111"   # black dash-dot (prefix oracle = causal ceiling)
+    COL_ORAC = "#666666"   # grey dashed (DFA-state oracle)
     xs_pos = np.arange(6)
 
-    # C1 (Col 0): Raw word readout vs letters remaining until word end
-    # C2 (Col 1): Paired word readout excess (Acc - DFA oracle) vs letters remaining until word end
+    # C1 (Col 0): Raw word readout vs letters remaining until word end (with BOTH prefix & DFA oracles)
+    # C2 (Col 1): Paired word readout excess (Acc - DFA oracle) vs letters remaining (with prefix oracle excess & DFA=0.0)
     for col, (data_dict, paired, ylab, ylim, yticks) in enumerate([
-        (m_end_raw, False, "raw word\nchance-corr. acc.", (-0.04, 1.05), [0.0, 0.25, 0.50, 0.75, 1.00]),
-        (m_end_pair, True, "paired word\nAcc − DFA oracle", (-0.75, 1.05), [-0.50, 0.00, 0.50, 1.00]),
+        (m_end_raw, False, "raw word\nchance-corr. acc.", (-0.04, 1.06), [0.0, 0.25, 0.50, 0.75, 1.00]),
+        (m_end_pair, True, "paired word\nAcc − DFA oracle", (-0.75, 1.06), [-0.50, 0.00, 0.50, 1.00]),
     ]):
         axC = fig.add_subplot(gs_C[0, col])
         if paired:
-            axC.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
+            axC.axhline(0.0, color=COL_ORAC, ls="--", lw=1.4, alpha=0.90, zorder=2)
+            oracle_specs = [("pref", COL_PREF, "-.", 1.8)]
+        else:
+            oracle_specs = [("pref", COL_PREF, "-.", 1.8), ("orac", COL_ORAC, "--", 1.7)]
+
+        for key, col_c, ls, lw in oracle_specs:
+            arr = np.asarray(data_dict[key], dtype=float)
+            ym, yse = mean_sem(arr)
+            ym, yse = ym[::-1], yse[::-1]
+            mask = np.isfinite(ym)
+            axC.fill_between(xs_pos[mask], ym[mask] - yse[mask], ym[mask] + yse[mask], color=col_c, alpha=0.10, zorder=2)
+            axC.plot(xs_pos[mask], ym[mask], color=col_c, ls=ls, lw=lw, zorder=3)
+
         for key, col_c, mk in [("full", COL_FULL, "o"), ("pca10", COL_PCA10, "D"), ("pca5", COL_PCA5, "s")]:
             arr = np.asarray(data_dict[key], dtype=float)
             ym, yse = mean_sem(arr)
@@ -454,20 +471,21 @@ def main():
 
     # Bottom legend for Row C (Cols 1-3)
     c_handles = [
-        Line2D([0], [0], color=COL_FULL, lw=2.2, marker="o", markersize=5.6, label="full hidden state (all 100 units)"),
+        Line2D([0], [0], color=COL_FULL, lw=2.2, marker="o", markersize=5.6, label="full hidden state (100 units)"),
         Line2D([0], [0], color=COL_PCA10, lw=2.2, marker="D", markersize=5.2, label="top 10 PCs"),
-        Line2D([0], [0], color=COL_PCA5, lw=2.2, marker="s", markersize=5.4, label="top 5 PCs (dominant DFA subspace)"),
-        Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="DFA-state oracle (0.0)"),
+        Line2D([0], [0], color=COL_PCA5, lw=2.2, marker="s", markersize=5.4, label="top 5 PCs"),
+        Line2D([0], [0], color=COL_PREF, lw=1.8, ls="-.", label="prefix oracle (causal ceiling)"),
+        Line2D([0], [0], color=COL_ORAC, lw=1.6, ls="--", label="DFA-state oracle"),
     ]
     fig.legend(
         handles=c_handles,
         loc="lower center",
         bbox_to_anchor=(0.49, 0.008),
-        ncol=4,
+        ncol=5,
         frameon=False,
-        fontsize=9.4,
+        fontsize=9.2,
         handlelength=2.0,
-        columnspacing=1.8,
+        columnspacing=1.5,
     )
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

@@ -30,7 +30,7 @@ from scipy.stats import gaussian_kde
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v7.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v8.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
@@ -563,9 +563,8 @@ def main():
     axG.set_xlim(2, 52)
     axG.set_ylim(-0.42, 0.18)
     axG.grid(True, alpha=0.25)
-    add_panel_letter(axG, "G")
 
-    # Panel H: Within - Between cosine (delta cos) after learning
+    # Panel F (right): Within - Between cosine (delta cos) after learning
     axH = fig.add_subplot(gs_bot[0, 2])
     for f in FEATURES:
         col = FEATURE_COLORS[f]
@@ -581,9 +580,8 @@ def main():
     axH.set_xlim(2, 52)
     axH.set_ylim(-0.35, 1.38)
     axH.grid(True, alpha=0.25)
-    add_panel_letter(axH, "H")
 
-    # Panel I: Per-run single-unit SI vs DFA (DFA >= 10) with +/- s.e.m. error bars on all points
+    # Panel G: Per-run single-unit SI vs DFA (DFA >= 10) with +/- s.e.m. error bars on all points
     recs_ge10 = [d for d in records if d["dfa"] >= 10]
     axI = fig.add_subplot(gs_bot[0, 3])
     dfas_ge10 = np.array([d["dfa"] for d in recs_ge10], dtype=float)
@@ -610,7 +608,7 @@ def main():
     axI.set_xlim(9, 52)
     axI.set_ylim(0.26, 0.54)
     axI.grid(True, alpha=0.25)
-    add_panel_letter(axI, "I")
+    add_panel_letter(axI, "G")
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_PATH, dpi=200, pil_kwargs={"quality": 95})

@@ -1,9 +1,12 @@
-"""Generate unified 3x2 Figure 6 from the 162-run vanilla SGD sweep
-(DFA 13, 25, 49 x H = 8..128 x 6 independent-corpus seeds):
-  Row 1 (A-B): Learning curves on DFA 49 at tight (H = 12) vs. ample (H = 128) capacity + exact DFA oracles
-  Row 2 (C-D): Past-letter decay vs. H on DFA 49 (C); prev-word vs. same-word 2-back + DFA oracles across DFA 13/25/49 (D)
-  Row 3 (E-F): Word-identity readout: full trajectory vs. single-step via-trie, direct, and via-DFA (E);
-               full-trajectory word readout across DFA 13, 25, 49 vs. H + DFA trajectory oracles (F).
+"""Generate unified, single-condition 3x2 Figure 6: pure capacity sweep (H = 8..128) on ONE
+mixed real-English vocabulary (dfa25_trie60: 12 five-letter words, DFA = 25, Trie = 60,
+6 independent-corpus vanilla SGD seeds per H).
+
+Zero mixing of conditions across panels:
+  Row 1 (A-B): Training dynamics at tight (H = 12) vs. ample (H = 128) capacity + exact DFA oracles
+  Row 2 (C-D): Past-letter decay vs. H (C); same-word vs. previous-word 2-back + DFA oracles vs. H (D)
+  Row 3 (E-F): Word-identity readout vs. H (full trajectory vs. single-step via-trie, direct, via-DFA) (E);
+               trailing trajectory steps needed to decode word vs. H (F).
 """
 from __future__ import annotations
 
@@ -32,42 +35,34 @@ DATA_TRAJ = REPO / "experiments" / "sgd_multi_dfa_decay" / "full_traj_word_reado
 DATA_WIN = REPO / "experiments" / "sgd_multi_dfa_decay" / "traj_window_word_readout.json"
 OUT_3X2 = REPO / "paper" / "figures" / "compare" / "fig_multi_dfa_decay_3x2.jpg"
 
+VNAME = "dfa25_trie60"
+DFA_N = 25
 HS = (8, 12, 16, 24, 32, 48, 64, 96, 128)
-SEEDS = (1, 2, 3, 4, 5, 6)
-VNAMES = ("dfa13_trie60", "dfa25_trie60", "dfa49_trie60")
-VSPECS = [
-    ("dfa13_trie60", 13, "DFA 13", "#6baed6", "o"),
-    ("dfa25_trie60", 25, "DFA 25", "#2171b5", "s"),
-    ("dfa49_trie60", 49, "DFA 49", "#08306b", "D"),
-]
 KS = ("1", "2", "4")
 K_COLORS = {"1": "#74c476", "2": "#2ca02c", "4": "#1f77b4"}
-K_LABELS = {"1": "1 letter back", "2": "2 letters back", "4": "4 letters back"}
+K_LABELS = {"1": "1 back", "2": "2 back", "4": "4 back"}
 K_MARKERS = {"1": "o", "2": "s", "4": "^"}
 
 COL_DFA, COL_TRIE, COL_CE = "#D62728", "#CC79A7", "#E66100"
 STEPS = 16000
 
 
-def compute_dfa_oracles() -> dict[str, dict]:
-    out = {}
-    for vname, _, _, _, _ in VSPECS:
-        words = list(VOCABS[vname])
-        lab, w_id, _, _, _, _ = build_stream_with_word_meta(words, N_STEPS, BURN, seed=42)
-        seq = lab["char"]
-        T = np.arange(BURN, len(seq))
-        q = np.array([str(v) for v in lab["dfa"][BURN:]])
-        qs = sorted(set(q))
-        X_dfa = np.eye(len(qs))[np.searchsorted(qs, q)]
-        o = {"k": {}, "k_in": {}, "k_out": {}}
-        for k in (1, 2, 4):
-            y = np.array([seq[t - k] for t in T])
-            m = (w_id[T] == w_id[T - k])
-            o["k"][str(k)] = cv_cc_fast(X_dfa, y)
-            o["k_in"][str(k)] = cv_cc_fast(X_dfa[m], y[m])
-            o["k_out"][str(k)] = cv_cc_fast(X_dfa[~m], y[~m])
-        out[vname] = o
-    return out
+def compute_dfa_oracles() -> dict:
+    words = list(VOCABS[VNAME])
+    lab, w_id, _, _, _, _ = build_stream_with_word_meta(words, N_STEPS, BURN, seed=42)
+    seq = lab["char"]
+    T = np.arange(BURN, len(seq))
+    q = np.array([str(v) for v in lab["dfa"][BURN:]])
+    qs = sorted(set(q))
+    X_dfa = np.eye(len(qs))[np.searchsorted(qs, q)]
+    o = {"k": {}, "k_in": {}, "k_out": {}}
+    for k in (1, 2, 4):
+        y = np.array([seq[t - k] for t in T])
+        m = (w_id[T] == w_id[T - k])
+        o["k"][str(k)] = cv_cc_fast(X_dfa, y)
+        o["k_in"][str(k)] = cv_cc_fast(X_dfa[m], y[m])
+        o["k_out"][str(k)] = cv_cc_fast(X_dfa[~m], y[~m])
+    return o
 
 
 def mean_se_rows(runs, fn):
@@ -75,12 +70,12 @@ def mean_se_rows(runs, fn):
     return np.nanmean(arr, axis=0), np.nanstd(arr, axis=0) / np.sqrt(arr.shape[0])
 
 
-def plot_learning_panel(ax, runs, xs, ce_ylim, oracles_v, title, panel_lbl, *, show_ylabel=False, show_ce_label=False):
+def plot_learning_panel(ax, runs, xs, ce_ylim, oracles, title, panel_lbl, *, show_ylabel=False, show_ce_label=False):
     for k in KS:
-        ax.axhline(oracles_v["k"][k], color=K_COLORS[k], ls=(0, (3, 2.5)), lw=1.25, alpha=0.72, zorder=1)
+        ax.axhline(oracles["k"][k], color=K_COLORS[k], ls=(0, (3, 2.5)), lw=1.25, alpha=0.72, zorder=1)
     for k in KS:
         m, se = mean_se_rows(runs, lambda q, k=k: q["k"][k])
-        ax.plot(xs, m, color=K_COLORS[k], lw=2.05, label=K_LABELS[k], zorder=3)
+        ax.plot(xs, m, color=K_COLORS[k], lw=2.05, zorder=3)
         ax.fill_between(xs, m - se, m + se, color=K_COLORS[k], alpha=0.14, lw=0, zorder=2)
 
     ax.plot(xs, mean_se_rows(runs, lambda q: q["dfa"])[0], color=COL_DFA, lw=2.5, zorder=4)
@@ -112,31 +107,39 @@ def plot_learning_panel(ax, runs, xs, ce_ylim, oracles_v, title, panel_lbl, *, s
     ax.text(-0.13, 1.06, panel_lbl, transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
 
+def steps_needed(accs: np.ndarray, ms: np.ndarray, thresh: float) -> float:
+    if accs[0] >= thresh:
+        return 1.0
+    for i in range(1, len(ms)):
+        if accs[i] >= thresh:
+            frac = (thresh - accs[i - 1]) / max(accs[i] - accs[i - 1], 1e-9)
+            return float(ms[i - 1] + frac * (ms[i] - ms[i - 1]))
+    return float(ms[-1] + 0.5)
+
+
 def make_3x2() -> None:
-    res = json.loads(DATA_DECAY.read_text(encoding="utf-8"))
-    word_runs = [r for r in json.loads(DATA_WORD.read_text(encoding="utf-8")) if r["vname"] in VNAMES]
-    traj_data = json.loads(DATA_TRAJ.read_text(encoding="utf-8"))
-    traj_runs = traj_data["runs"]
-    traj_oracles = traj_data["dfa_traj_oracles"]
+    res = [r for r in json.loads(DATA_DECAY.read_text(encoding="utf-8")) if r["vname"] == VNAME]
+    word_runs = [r for r in json.loads(DATA_WORD.read_text(encoding="utf-8")) if r["vname"] == VNAME]
+    traj_runs = [r for r in json.loads(DATA_TRAJ.read_text(encoding="utf-8"))["runs"] if r["vname"] == VNAME]
+    win_runs = [r for r in json.loads(DATA_WIN.read_text(encoding="utf-8")) if r["vname"] == VNAME]
     oracles = compute_dfa_oracles()
 
     xs = np.array([q["iter"] for q in res[0]["rows"]], dtype=float)
     hs_arr = np.array(HS, dtype=float)
-    ce_all = [v for r in res if r["vname"] == "dfa49_trie60" and r["H"] in (12, 128)
-              for v in r["val_ce"] if np.isfinite(v)]
+    ce_all = [v for r in res if r["H"] in (12, 128) for v in r["val_ce"] if np.isfinite(v)]
     ce_ylim = (max(ce_all) + 0.12, max(0.0, min(ce_all) - 0.08))
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9.2, "axes.spines.top": False})
     fig = plt.figure(figsize=(12.2, 11.8), facecolor="white")
     gs = gridspec.GridSpec(3, 2, left=0.075, right=0.925, top=0.925, bottom=0.055, wspace=0.28, hspace=0.38)
 
-    # ==================== ROW 1 (A, B): Learning curves ====================
-    r_49_tight = [r for r in res if r["vname"] == "dfa49_trie60" and r["H"] == 12]
-    r_49_wide = [r for r in res if r["vname"] == "dfa49_trie60" and r["H"] == 128]
-    plot_learning_panel(fig.add_subplot(gs[0, 0]), r_49_tight, xs, ce_ylim, oracles["dfa49_trie60"],
-                        "DFA 49 — Tight capacity (H = 12)", "A", show_ylabel=True)
-    plot_learning_panel(fig.add_subplot(gs[0, 1]), r_49_wide, xs, ce_ylim, oracles["dfa49_trie60"],
-                        "DFA 49 — Ample capacity (H = 128)", "B", show_ce_label=True)
+    # ==================== ROW 1 (A, B): Learning curves (DFA 25: H=12 vs H=128) ====================
+    r_tight = [r for r in res if r["H"] == 12]
+    r_wide = [r for r in res if r["H"] == 128]
+    plot_learning_panel(fig.add_subplot(gs[0, 0]), r_tight, xs, ce_ylim, oracles,
+                        "Tight capacity (H = 12)", "A", show_ylabel=True)
+    plot_learning_panel(fig.add_subplot(gs[0, 1]), r_wide, xs, ce_ylim, oracles,
+                        "Ample capacity (H = 128)", "B", show_ce_label=True)
 
     top_handles = [
         Line2D([0], [0], color=COL_DFA, lw=2.5, label="DFA state"),
@@ -152,47 +155,48 @@ def make_3x2() -> None:
                frameon=True, facecolor="white", edgecolor="#DDD", bbox_to_anchor=(0.50, 0.988),
                columnspacing=1.1, handlelength=2.0)
 
-    # ==================== ROW 2 (C, D): Decay & Boundary Reset ====================
+    # ==================== ROW 2 (C, D): Decay & Boundary Reset vs. H (DFA 25) ====================
+    # Panel C: Post-peak decay of 1, 2, 4 back vs H
     ax = fig.add_subplot(gs[1, 0])
     ax.spines["right"].set_visible(False)
     for k in KS:
         means, ses = [], []
         for H in HS:
-            rr = [r for r in res if r["vname"] == "dfa49_trie60" and r["H"] == H]
+            rr = [r for r in res if r["H"] == H]
             drops = [max(0.0, max(q["k"][k] for q in r["rows"]) - r["rows"][-1]["k"][k]) for r in rr]
             means.append(np.mean(drops)); ses.append(np.std(drops) / np.sqrt(len(drops)))
         ax.errorbar(hs_arr, means, yerr=ses, color=K_COLORS[k], marker=K_MARKERS[k],
-                    ms=5.8, lw=2.2, capsize=2.8, label=f"{k} back")
-    ax.axvline(49, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
-    ax.text(45.5, 0.22, "DFA = 49", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="right")
+                    ms=5.8, lw=2.2, capsize=2.8, label=K_LABELS[k])
+    ax.axvline(DFA_N, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
+    ax.text(DFA_N * 1.08, 0.34, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="left")
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
-    ax.set_ylim(-0.01, 0.25); ax.grid(True, alpha=0.22)
+    ax.set_ylim(-0.01, 0.39); ax.grid(True, alpha=0.22)
     ax.set_xlabel("hidden size H (capacity)")
     ax.set_ylabel("post-peak memory decay\n(peak − final accuracy)")
-    ax.set_title("DFA 49: Past-letter decay vanishes above H = 49", fontsize=10.1, fontweight="bold")
+    ax.set_title("Past-letter decay drops above DFA size", fontsize=10.1, fontweight="bold")
     ax.legend(fontsize=8.3, frameon=True, facecolor="white", edgecolor="#DDD", loc="upper right")
     ax.text(-0.13, 1.06, "C", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
+    # Panel D: Same-word vs previous-word 2-back vs H + exact DFA oracles (2 clean curves!)
     ax = fig.add_subplot(gs[1, 1])
     ax.spines["right"].set_visible(False)
-    for vname, _, _, col, _ in VSPECS:
-        ax.axhline(oracles[vname]["k_out"]["2"], color=col, ls=(0, (3, 2.5)), lw=1.25, alpha=0.65, zorder=1)
-    ax.axhline(oracles["dfa49_trie60"]["k_in"]["2"], color="#2ca02c", ls=(0, (3, 2.5)), lw=1.35, alpha=0.72, zorder=1)
-    for vname, _, lbl, col, mk in VSPECS:
+    ax.axhline(oracles["k_in"]["2"], color="#2ca02c", ls=(0, (3, 2.5)), lw=1.35, alpha=0.75, zorder=1)
+    ax.axhline(oracles["k_out"]["2"], color="#1f77b4", ls=(0, (3, 2.5)), lw=1.35, alpha=0.75, zorder=1)
+
+    for key, lbl, col, mk in [
+        ("k_in", "2 back (same word)", "#2ca02c", "s"),
+        ("k_out", "2 back (previous word)", "#1f77b4", "o"),
+    ]:
         means, ses = [], []
         for H in HS:
-            rr = [r for r in res if r["vname"] == vname and r["H"] == H]
-            vals = [r["rows"][-1]["k_out"]["2"] for r in rr]
+            rr = [r for r in res if r["H"] == H]
+            vals = [r["rows"][-1][key]["2"] for r in rr]
             means.append(np.mean(vals)); ses.append(np.std(vals) / np.sqrt(len(vals)))
-        ax.errorbar(hs_arr, means, yerr=ses, color=col, marker=mk, ms=5.8, lw=2.2, capsize=2.8,
-                    label=f"prev word ({lbl})", zorder=3)
-    m_in, se_in = [], []
-    for H in HS:
-        rr = [r for r in res if r["vname"] == "dfa49_trie60" and r["H"] == H]
-        vals = [r["rows"][-1]["k_in"]["2"] for r in rr]
-        m_in.append(np.mean(vals)); se_in.append(np.std(vals) / np.sqrt(len(vals)))
-    ax.errorbar(hs_arr, m_in, yerr=se_in, color="#2ca02c", ls="-", marker="^", ms=5.8, lw=2.1, capsize=2.8,
-                label="same word (DFA 49)", zorder=3)
+        ax.errorbar(hs_arr, means, yerr=ses, color=col, marker=mk, ms=6.0, lw=2.3, capsize=2.8,
+                    label=lbl, zorder=3)
+
+    ax.axvline(DFA_N, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
+    ax.text(DFA_N * 0.92, 0.05, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="right")
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
     ax.set_ylim(0.0, 1.05); ax.grid(True, alpha=0.20)
     ax.set_xlabel("hidden size H (capacity)")
@@ -200,25 +204,25 @@ def make_3x2() -> None:
     ax.set_title("Tight capacity collapses to the DFA oracle", fontsize=10.1, fontweight="bold")
     h_d, l_d = ax.get_legend_handles_labels()
     h_d.append(Line2D([0], [0], color="#555", ls=(0, (3, 2.5)), lw=1.35)); l_d.append("DFA oracle")
-    ax.legend(h_d, l_d, fontsize=7.9, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
+    ax.legend(h_d, l_d, fontsize=8.2, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
     ax.text(-0.13, 1.06, "D", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
-    # ==================== ROW 3 (E, F): Word-identity readout (Single-step vs. Full trajectory) ====================
-    # Panel E: Mean across DFA 13, 25, 49: Full-trajectory vs single-step (via trie, direct, via DFA)
+    # ==================== ROW 3 (E, F): Word-identity readout vs. H (DFA 25) ====================
+    # Panel E: Full trajectory vs single-step (via trie, direct, via DFA)
     ax = fig.add_subplot(gs[2, 0])
     ax.spines["right"].set_visible(False)
 
-    def seed_mean_se(run_list, key):
+    def h_stats(run_list, key):
         means, ses = [], []
         for H in HS:
-            ps = [np.mean([r[key] for r in run_list if r["H"] == H and r["seed"] == s]) for s in SEEDS]
-            means.append(np.mean(ps)); ses.append(np.std(ps) / np.sqrt(len(ps)))
+            vals = [r[key] for r in run_list if r["H"] == H]
+            means.append(np.mean(vals)); ses.append(np.std(vals) / np.sqrt(len(vals)))
         return np.array(means), np.array(ses)
 
-    m_traj, se_traj = seed_mean_se(traj_runs, "traj_concat")
-    m_tri, se_tri = seed_mean_se(word_runs, "trie_all")
-    m_dir, se_dir = seed_mean_se(word_runs, "direct_all")
-    m_dfa, se_dfa = seed_mean_se(word_runs, "dfa_all")
+    m_traj, se_traj = h_stats(traj_runs, "traj_concat")
+    m_tri, se_tri = h_stats(word_runs, "trie_all")
+    m_dir, se_dir = h_stats(word_runs, "direct_all")
+    m_dfa, se_dfa = h_stats(word_runs, "dfa_all")
 
     ax.errorbar(hs_arr, m_traj, yerr=se_traj, color="#111111", ls="-", marker="D", ms=5.6, lw=2.3, capsize=2.8,
                 label="full trajectory [h₁…h₅]", zorder=5)
@@ -229,49 +233,44 @@ def make_3x2() -> None:
     ax.errorbar(hs_arr, m_dfa, yerr=se_dfa, color=COL_DFA, ls=":", marker="+", ms=7.0, lw=2.3, capsize=2.4,
                 label="single step via DFA", zorder=3)
     ax.fill_between(hs_arr, m_dir, m_tri, color=COL_TRIE, alpha=0.12, lw=0)
+    ax.axvline(DFA_N, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
+    ax.text(DFA_N * 0.92, 0.31, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="right")
 
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
-    ax.set_ylim(0.25, 1.05); ax.grid(True, alpha=0.22)
+    ax.set_ylim(0.28, 1.05); ax.grid(True, alpha=0.22)
     ax.set_xlabel("hidden size H (capacity)")
     ax.set_ylabel("word-identity decoding\n(chance-corrected)")
     ax.set_title("Words live as trajectories, not single-step clusters", fontsize=10.1, fontweight="bold")
     ax.legend(fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
     ax.text(-0.13, 1.06, "E", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
-    # Panel F: Trajectory steps needed from word end for 90% word decoding across DFA 13, 25, 49 vs H
+    # Panel F: Trailing trajectory steps needed to reach 80% / 90% word decoding vs H (DFA 25)
     ax = fig.add_subplot(gs[2, 1])
     ax.spines["right"].set_visible(False)
-    win_runs = [r for r in json.loads(DATA_WIN.read_text(encoding="utf-8")) if r["vname"] in VNAMES]
     ms5 = np.arange(1, 6)
-
-    def steps_needed(accs, thresh=0.90):
-        if accs[0] >= thresh:
-            return 1.0
-        for i in range(1, len(ms5)):
-            if accs[i] >= thresh:
-                frac = (thresh - accs[i - 1]) / max(accs[i] - accs[i - 1], 1e-9)
-                return float(ms5[i - 1] + frac)
-        return 5.5
-
-    for vname, _, lbl, col, mk in VSPECS:
+    for thresh, col, mk, lbl in [
+        (0.90, "#08306b", "o", "90% word decoding"),
+        (0.80, "#4292c6", "s", "80% word decoding"),
+    ]:
         means, ses = [], []
         for H in HS:
-            rr = [r for r in win_runs if r["vname"] == vname and r["H"] == H]
-            vals = [steps_needed(np.array([r["by_m"][str(m)] for m in ms5])) for r in rr]
+            rr = [r for r in win_runs if r["H"] == H]
+            vals = [steps_needed(np.array([r["by_m"][str(m)] for m in ms5]), ms5, thresh) for r in rr]
             means.append(np.mean(vals)); ses.append(np.std(vals) / np.sqrt(len(vals)))
         ax.errorbar(hs_arr, means, yerr=ses, color=col, marker=mk, ms=6.0, lw=2.3, capsize=2.8,
                     label=lbl, zorder=3)
 
     ax.axhline(5.0, color="#888", ls="--", lw=1.0, alpha=0.6)
-    ax.text(8.5, 5.10, "full 5-letter word", fontsize=8.0, color="#666")
+    ax.text(124, 5.10, "full 5-letter word", fontsize=8.0, color="#666", ha="right")
+    ax.axvline(DFA_N, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
+    ax.text(DFA_N * 1.08, 4.45, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="left")
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
-    ax.set_ylim(0.7, 5.8); ax.set_yticks([1, 2, 3, 4, 5, 5.5]); ax.set_yticklabels(["1", "2", "3", "4", "5", ">5"])
+    ax.set_ylim(0.8, 5.45); ax.set_yticks([1, 2, 3, 4, 5])
     ax.grid(True, alpha=0.22)
     ax.set_xlabel("hidden size H (capacity)")
-    ax.set_ylabel("trajectory steps needed\nfor 90% word decoding")
-    ax.set_title("Steps of trajectory needed to decode word", fontsize=10.1, fontweight="bold")
-    ax.legend(fontsize=8.2, frameon=True, facecolor="white", edgecolor="#DDD",
-              loc="lower left", bbox_to_anchor=(0.02, 0.22))
+    ax.set_ylabel("trajectory steps from word end\nneeded to decode word")
+    ax.set_title("Tighter capacity requires longer trajectory window", fontsize=10.1, fontweight="bold")
+    ax.legend(fontsize=8.2, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower left")
     ax.text(-0.13, 1.06, "F", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
     fig.savefig(OUT_3X2, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})

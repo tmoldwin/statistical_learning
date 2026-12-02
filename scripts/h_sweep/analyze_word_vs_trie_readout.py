@@ -154,70 +154,83 @@ def plot_figure(runs: list[dict]) -> None:
                          "axes.spines.top": False, "axes.spines.right": False})
     fig, axs = plt.subplots(1, 2, figsize=(11.8, 4.7), facecolor="white")
 
-    # ---------- Panel A: Scatter across ALL 192 models (Direct word readout vs Via-Trie & Via-DFA) ----------
+    # ---------- Panel A: Scatter across the 3 controlled fixed-Trie languages (DFA 13, 25, 49 x H=8..128) ----------
     ax = axs[0]
-    ax.plot([0, 1.02], [0, 1.02], color="#555", ls="--", lw=1.2, alpha=0.7, label="y = x (identity)")
+    ax.plot([0, 1.03], [0, 1.03], color="#555", ls="--", lw=1.2, alpha=0.7, label="y = x (identity)")
 
     vspecs = [
-        ("dfa13_trie60", "DFA 13 (shared endings)", "#6baed6", "o"),
-        ("dfa25_trie60", "DFA 25 (mixed)", "#2171b5", "s"),
-        ("dfa49_trie60", "DFA 49 (unique endings)", "#08306b", "D"),
-        ("rise_fall_7let", "7-letter rise-fall (DFA 29)", "#2ca02c", "^"),
+        ("dfa13_trie60", "DFA 13 (Trie 60)", "#6baed6", "o"),
+        ("dfa25_trie60", "DFA 25 (Trie 60)", "#2171b5", "s"),
+        ("dfa49_trie60", "DFA 49 (Trie 60)", "#08306b", "D"),
     ]
     all_x, all_y = [], []
+    sizes = np.linspace(26, 78, len(HS))
     for vn, lbl, col, mk in vspecs:
         sub = [r for r in runs if r["vname"] == vn]
-        # Group by H so each dot is clean seed-mean (+ tiny error bars)
-        hs_u = sorted(set(r["H"] for r in sub))
-        xs = [np.mean([r["trie_all"] for r in sub if r["H"] == H]) for H in hs_u]
-        ys = [np.mean([r["direct_all"] for r in sub if r["H"] == H]) for H in hs_u]
+        xs = [np.mean([r["trie_all"] for r in sub if r["H"] == H]) for H in HS]
+        ys = [np.mean([r["direct_all"] for r in sub if r["H"] == H]) for H in HS]
         all_x.extend(xs); all_y.extend(ys)
-        ax.scatter(xs, ys, color=col, marker=mk, s=52, alpha=0.92, edgecolor="white", linewidth=0.6,
-                   label=lbl, zorder=4)
-        # Also show via-DFA as faint hollow markers for contrast? No, keep Panel A razor-sharp!
+        ax.plot(xs, ys, color=col, lw=1.4, alpha=0.55, zorder=3)
+        ax.scatter(xs, ys, s=sizes, color=col, marker=mk, alpha=0.94,
+                   edgecolor="white", linewidth=0.6, label=lbl, zorder=4)
+        # Annotate tight (H=8) endpoint cleanly
+        dx, dy = (0.014, -0.025) if vn != "dfa49_trie60" else (-0.015, -0.045)
+        ha = "left" if dx > 0 else "right"
+        ax.text(xs[0] + dx, ys[0] + dy, "H=8", fontsize=7.6, color=col, fontweight="bold", ha=ha)
+
+    ax.text(0.67, 0.56, "H=128", fontsize=7.6, color="#6baed6", fontweight="bold", ha="left")
+    ax.text(0.885, 0.805, "H=128", fontsize=7.6, color="#2171b5", fontweight="bold", ha="left")
+    ax.text(0.985, 0.945, "H=128", fontsize=7.6, color="#08306b", fontweight="bold", ha="right")
 
     r_val = float(np.corrcoef(all_x, all_y)[0, 1])
     mean_gap = float(np.mean(np.array(all_x) - np.array(all_y)))
-    ax.text(0.04, 0.56, f"r = {r_val:.3f}\nvia trie − direct = +{mean_gap:.3f}\n(100% below y = x)",
+    ax.text(0.04, 0.62, f"r = {r_val:.3f}\nvia trie − direct = +{mean_gap:.3f}\n(100% below y = x)",
             transform=ax.transAxes, ha="left", va="bottom",
             fontsize=8.3, bbox=dict(facecolor="white", edgecolor="#DDD", boxstyle="round,pad=0.3"))
     ax.set_xlim(0.25, 1.03); ax.set_ylim(0.25, 1.03)
     ax.set_xlabel("word readout via network's trie readout\n" + r"$\sum_p P(w\mid p)\,P_{\mathrm{net}}(p\mid h_t)$")
     ax.set_ylabel("direct word readout from network\n" + r"$P_{\mathrm{net}}(w\mid h_t)$")
-    ax.set_title("Direct word readout never beats trie-induced readout\n(all 4 vocabs × all capacities H)", fontsize=9.8, fontweight="bold")
+    ax.set_title("Direct word readout never beats trie-induced\n(12 five-letter words, Trie = 60, H = 8 → 128)", fontsize=9.8, fontweight="bold")
     ax.grid(True, alpha=0.22)
-    ax.legend(fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD", loc="upper left")
+    ax.legend(fontsize=8.1, frameon=True, facecolor="white", edgecolor="#DDD", loc="upper left")
     ax.text(-0.14, 1.06, "A", transform=ax.transAxes, fontsize=14.5, fontweight="bold")
 
-    # ---------- Panel B: By position on 7-letter rise-fall (H=16 tight & H=128 ample): Direct vs Via-Trie vs Via-DFA ----------
+    # ---------- Panel B: Direct vs Via-Trie vs Via-DFA across capacity H (mean across DFA 13, 25, 49) ----------
     ax = axs[1]
-    sub = [r for r in runs if r["vname"] == "rise_fall_7let"]
-    pos_keys = [str(i) for i in range(1, 8)]
-    xpos = np.arange(len(pos_keys))
+    hs_arr = np.array(HS, dtype=float)
+    sub3 = [r for r in runs if r["vname"] in VNAMES]
 
-    for H, col, lbl_h in [(16, "#2171b5", "H = 16 (tight)"), (128, "#08306b", "H = 128 (ample)")]:
-        rr = [r for r in sub if r["H"] == H]
-        m_dir = np.mean([[r["direct_pos"][k] for k in pos_keys] for r in rr], axis=0)
-        m_tri = np.mean([[r["trie_pos"][k] for k in pos_keys] for r in rr], axis=0)
-        ax.plot(xpos, m_dir, color=col, ls="-", lw=2.5, marker="o", ms=5.8, label=f"direct word ({lbl_h})", zorder=4)
-        ax.plot(xpos, m_tri, color=col, ls="--", lw=2.1, marker="x", ms=6.8, alpha=0.88,
-                label=f"via trie readout ({lbl_h})", zorder=5)
+    def curve_stats(key):
+        means, ses = [], []
+        for H in HS:
+            # Average per seed across the 3 vocabs so error bars reflect seed-to-seed variance cleanly
+            per_seed = [
+                np.mean([r[key] for r in sub3 if r["H"] == H and r["seed"] == s])
+                for s in SEEDS
+            ]
+            means.append(np.mean(per_seed))
+            ses.append(np.std(per_seed) / np.sqrt(len(per_seed)))
+        return np.array(means), np.array(ses)
 
-    # Also plot via-DFA (essentially identical for all H once DFA=1.0)
-    rr16 = [r for r in sub if r["H"] == 16]
-    m_dfa = np.mean([[r["dfa_pos"][k] for k in pos_keys] for r in rr16], axis=0)
-    ax.plot(xpos, m_dfa, color="#D62728", ls=":", lw=2.4, marker="+", ms=7.2,
-            label="via DFA readout", zorder=3)
+    m_tri, se_tri = curve_stats("trie_all")
+    m_dir, se_dir = curve_stats("direct_all")
+    m_dfa, se_dfa = curve_stats("dfa_all")
 
-    ax.axvspan(2.5, 6.5, color="#f0f4f8", alpha=0.75, zorder=0)
-    ax.text(3.3, 0.48, "shared ending\n(-able/-ment/-tion)", ha="center", va="center",
-            fontsize=8.3, color="#445", style="italic")
-    ax.set_xticks(xpos); ax.set_xticklabels(["1", "2", "3", "4", "5", "6", "7\n(end)"])
-    ax.set_ylim(-0.04, 1.07); ax.grid(True, alpha=0.22)
-    ax.set_xlabel("position in 7-letter English word")
+    ax.errorbar(hs_arr, m_tri, yerr=se_tri, color="#CC79A7", ls="--", marker="s", ms=6.0, lw=2.3, capsize=3.0,
+                label="word via trie readout", zorder=4)
+    ax.errorbar(hs_arr, m_dir, yerr=se_dir, color="#2171b5", ls="-", marker="o", ms=6.2, lw=2.5, capsize=3.0,
+                label="direct word readout", zorder=5)
+    ax.errorbar(hs_arr, m_dfa, yerr=se_dfa, color="#D62728", ls=":", marker="+", ms=7.2, lw=2.4, capsize=2.5,
+                label="word via DFA readout", zorder=3)
+
+    ax.fill_between(hs_arr, m_dir, m_tri, color="#CC79A7", alpha=0.12, lw=0)
+    ax.set_xscale("log")
+    ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
+    ax.set_ylim(0.25, 0.95); ax.grid(True, alpha=0.22)
+    ax.set_xlabel("hidden size H (capacity)")
     ax.set_ylabel("word-identity decoding\n(chance-corrected)")
-    ax.set_title("Position-by-position: direct vs. trie-induced\n(7-letter rise-fall vocab, 6 seeds)", fontsize=10.0, fontweight="bold")
-    ax.legend(fontsize=7.9, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower left")
+    ax.set_title("No word clusters: direct lags trie at every H\n(mean across DFA 13, 25, 49; 6 seeds)", fontsize=9.8, fontweight="bold")
+    ax.legend(fontsize=8.4, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
     ax.text(-0.14, 1.06, "B", transform=ax.transAxes, fontsize=14.5, fontweight="bold")
 
     fig.tight_layout()

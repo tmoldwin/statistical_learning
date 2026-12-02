@@ -244,33 +244,35 @@ def make_3x2() -> None:
     ax.legend(fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
     ax.text(-0.13, 1.06, "E", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
-    # Panel F: Trailing trajectory steps needed to reach 80% / 90% word decoding vs H (DFA 25)
+    # Panel F: Trailing trajectory steps needed for 90% word decoding across DFA 13, 25, 49 vs H
     ax = fig.add_subplot(gs[2, 1])
     ax.spines["right"].set_visible(False)
+    all_win = json.loads(DATA_WIN.read_text(encoding="utf-8"))
     ms5 = np.arange(1, 6)
-    for thresh, col, mk, lbl in [
-        (0.90, "#08306b", "o", "90% word decoding"),
-        (0.80, "#4292c6", "s", "80% word decoding"),
-    ]:
+    f_specs = [
+        ("dfa13_trie60", "DFA 13 (shared endings)", "#6baed6", "o"),
+        ("dfa25_trie60", "DFA 25 (mixed)", "#2171b5", "s"),
+        ("dfa49_trie60", "DFA 49 (unique endings)", "#08306b", "D"),
+    ]
+    for vn, lbl, col, mk in f_specs:
         means, ses = [], []
         for H in HS:
-            rr = [r for r in win_runs if r["H"] == H]
-            vals = [steps_needed(np.array([r["by_m"][str(m)] for m in ms5]), ms5, thresh) for r in rr]
+            rr = [r for r in all_win if r["vname"] == vn and r["H"] == H]
+            vals = [steps_needed(np.array([r["by_m"][str(m)] for m in ms5]), ms5, 0.90) for r in rr]
             means.append(np.mean(vals)); ses.append(np.std(vals) / np.sqrt(len(vals)))
         ax.errorbar(hs_arr, means, yerr=ses, color=col, marker=mk, ms=6.0, lw=2.3, capsize=2.8,
                     label=lbl, zorder=3)
 
     ax.axhline(5.0, color="#888", ls="--", lw=1.0, alpha=0.6)
-    ax.text(124, 5.10, "full 5-letter word", fontsize=8.0, color="#666", ha="right")
-    ax.axvline(DFA_N, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
-    ax.text(DFA_N * 1.08, 4.45, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="left")
+    ax.text(8.5, 5.10, "full 5-letter word", fontsize=8.0, color="#666")
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
-    ax.set_ylim(0.8, 5.45); ax.set_yticks([1, 2, 3, 4, 5])
+    ax.set_ylim(0.7, 5.8); ax.set_yticks([1, 2, 3, 4, 5, 5.5]); ax.set_yticklabels(["1", "2", "3", "4", "5", ">5"])
     ax.grid(True, alpha=0.22)
     ax.set_xlabel("hidden size H (capacity)")
-    ax.set_ylabel("trajectory steps from word end\nneeded to decode word")
-    ax.set_title("Tighter capacity requires longer trajectory window", fontsize=10.1, fontweight="bold")
-    ax.legend(fontsize=8.2, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower left")
+    ax.set_ylabel("trajectory steps needed\nfor 90% word decoding")
+    ax.set_title("Steps of trajectory needed across DFA sizes", fontsize=10.1, fontweight="bold")
+    ax.legend(fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD",
+              loc="lower left", bbox_to_anchor=(0.02, 0.22))
     ax.text(-0.13, 1.06, "F", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
     fig.savefig(OUT_3X2, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})

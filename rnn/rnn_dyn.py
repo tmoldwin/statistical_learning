@@ -225,6 +225,56 @@ def adagrad_step(
         param += delta
 
 
+def sgd_step(
+    param: np.ndarray,
+    grad: np.ndarray,
+    learning_rate: float,
+    *,
+    dale_sign: np.ndarray | None = None,
+    dale_axis: str = "col",
+    soft_eps: float = DEFAULT_DALE_SOFT_EPS,
+) -> None:
+    """In-place vanilla SGD; optional soft Dale on rows or columns."""
+    delta = -learning_rate * grad
+    if dale_sign is not None:
+        scale = soft_dale_step_scale(
+            param, delta, dale_sign, axis=dale_axis, soft_eps=soft_eps,
+        )
+        param += delta * scale
+    else:
+        param += delta
+
+
+def adam_step(
+    param: np.ndarray,
+    grad: np.ndarray,
+    m: np.ndarray,
+    v: np.ndarray,
+    step_num: int,
+    learning_rate: float,
+    *,
+    beta1: float = 0.9,
+    beta2: float = 0.999,
+    eps: float = 1e-8,
+    dale_sign: np.ndarray | None = None,
+    dale_axis: str = "col",
+    soft_eps: float = DEFAULT_DALE_SOFT_EPS,
+) -> None:
+    """In-place Adam; optional soft Dale on rows or columns."""
+    m[:] = beta1 * m + (1.0 - beta1) * grad
+    v[:] = beta2 * v + (1.0 - beta2) * (grad * grad)
+    m_hat = m / (1.0 - beta1 ** step_num)
+    v_hat = v / (1.0 - beta2 ** step_num)
+    delta = -learning_rate * m_hat / (np.sqrt(v_hat) + eps)
+    if dale_sign is not None:
+        scale = soft_dale_step_scale(
+            param, delta, dale_sign, axis=dale_axis, soft_eps=soft_eps,
+        )
+        param += delta * scale
+    else:
+        param += delta
+
+
 def dale_violation_fraction(
     weights_input_to_hidden: np.ndarray,
     weights_hidden_to_hidden: np.ndarray,

@@ -35,6 +35,7 @@ if str(ROOT) not in sys.path:
 from rnn.rnn_dyn import (
     activation_label,
     adagrad_step,
+    adam_step,
     flatten_weight_snapshot,
     hidden_activation,
     hidden_activation_backward,
@@ -45,6 +46,7 @@ from rnn.rnn_dyn import (
     recurrent_pre_activation,
     rnn_hidden_step,
     sample_dale_signs,
+    sgd_step,
     stable_softmax,
 )
 from experiment import experiment_regime
@@ -73,7 +75,9 @@ parser.add_argument('--e-fraction', type=float, default=0.8,
 parser.add_argument('--sequence-length', type=int, default=25,
                     help='BPTT window length in characters (default: 25)')
 parser.add_argument('--learning-rate', type=float, default=None,
-                    help='SGD step size (default: 0.1 tanh, 0.025 Dale)')
+                    help='optimizer step size (default: 0.1 adagrad tanh, 0.025 Dale, 0.01 sgd, 0.003 adam)')
+parser.add_argument('--optimizer', choices=['adagrad', 'sgd', 'adam'], default='adagrad',
+                    help='parameter optimizer (default: adagrad)')
 parser.add_argument('--exp', default=None,
                     help='experiment name; loads word list for unspaced word-error metrics')
 parser.add_argument('--noise-std', type=float, default=None,
@@ -127,9 +131,15 @@ use_word_segmentation = bool(vocab_words) and not corpus_has_spaces
 hidden_size = args.hidden_size  # number of recurrent units in the hidden layer
 sequence_length = max(1, int(args.sequence_length))
 dale_law = bool(args.dale)
-learning_rate = args.learning_rate if args.learning_rate is not None else (
-    2.5e-2 if dale_law else 1e-1
-)
+optimizer = args.optimizer
+if args.learning_rate is not None:
+    learning_rate = args.learning_rate
+elif optimizer == 'adam':
+    learning_rate = 3e-3
+elif optimizer == 'sgd':
+    learning_rate = 1e-2
+else:
+    learning_rate = 2.5e-2 if dale_law else 1e-1
 use_relu = dale_law        # Dale's law: nonnegative activity, fixed outgoing sign
 e_fraction = float(args.e_fraction)
 if args.noise_std is not None:
@@ -628,13 +638,18 @@ def valid_vocab_letter_fraction(sampled_text: str, vocab: set[str]) -> float:
 # ----- training loop ----------------------------------------------------------
 iteration, data_pointer = 0, 0
 
-# Adagrad accumulators: same shape as each parameter. They keep a running sum of squared
-# gradients, which is used to give each parameter its own adaptive (per-coordinate) learning rate.
+# Optimizer accumulators: Adagrad (mem_*) and Adam first/second moments (m_*, v_*).
 mem_weights_input_to_hidden  = np.zeros_like(weights_input_to_hidden)
 mem_weights_hidden_to_hidden = np.zeros_like(weights_hidden_to_hidden)
 mem_weights_hidden_to_output = np.zeros_like(weights_hidden_to_output)
 mem_bias_hidden = np.zeros_like(bias_hidden)
 mem_bias_output = np.zeros_like(bias_output)
+
+m_weights_input_to_hidden  = np.zeros_like(weights_input_to_hidden)
+m_weights_hidden_to_hidden = np.zeros_like(weights_hidden_to_hidden)
+m_weights_hidden_to_output = np.zeros_like(weights_hidden_to_output)
+m_bias_hidden = np.zeros_like(bias_hidden)
+m_bias_output = np.zeros_like(bias_output)
 
 # A reasonable starting value: -log(1 / vocab_size) * sequence_length is the expected
 # cross-entropy if the model is uniform over the vocab and we sum over the BPTT window.
@@ -897,30 +912,26 @@ while iteration < max_iterations:
   if iteration % 100 == 0:
     print('iter %d, loss: %f' % (iteration, smooth_loss))
 
-  # ----- Adagrad parameter update --------------------------------------------
+  # ----- Optimizer parameter update ------------------------------------------
   effective_lr = learning_rate
   if dale_law and iteration > 0:
       effective_lr = learning_rate * (0.9998 ** (iteration / 100.0))
-  adagrad_step(
-      weights_input_to_hidden, grad_weights_input_to_hidden, mem_weights_input_to_hidden,
-      effective_lr,
-      dale_sign=dale_sign if dale_law else None,
-      dale_axis="row",
-  )
-  adagrad_step(
-      weights_hidden_to_hidden, grad_weights_hidden_to_hidden, mem_weights_hidden_to_hidden,
-      effective_lr,
-      dale_sign=dale_sign if dale_law else None,
-      dale_axis="col",
-  )
-  adagrad_step(
-      weights_hidden_to_output, grad_weights_hidden_to_output, mem_weights_hidden_to_output,
-      effective_lr,
-      dale_sign=dale_sign if dale_law else None,
-      dale_axis="col",
-  )
-  adagrad_step(bias_hidden, grad_bias_hidden, mem_bias_hidden, effective_lr)
-  adagrad_step(bias_output, grad_bias_output, mem_bias_output, effective_lr)
+  _param_specs = [
+      (weights_input_to_hidden, grad_weights_input_to_hidden, m_weights_input_to_hidden, mem_weights_input_to_hidden, dale_sign if dale_law else None, "row"),
+      (weights_hidden_to_hidden, grad_weights_hidden_to_hidden, m_weights_hidden_to_hidden, mem_weights_hidden_to_hidden, dale_sign if dale_law else None, "col"),
+      (weights_hidden_to_output, grad_weights_hidden_to_output, m_weights_hidden_to_output, mem_weights_hidden_to_output, dale_sign if dale_law else None, "col"),
+      (bias_hidden, grad_bias_hidden, m_bias_hidden, mem_bias_hidden, None, "col"),
+      (bias_output, grad_bias_output, m_bias_output, mem_bias_output, None, "col"),
+  ]
+  if optimizer == 'sgd':
+      for p_arr, g_arr, _, _, d_sign, d_axis in _param_specs:
+          sgd_step(p_arr, g_arr, effective_lr, dale_sign=d_sign, dale_axis=d_axis)
+  elif optimizer == 'adam':
+      for p_arr, g_arr, m_arr, v_arr, d_sign, d_axis in _param_specs:
+          adam_step(p_arr, g_arr, m_arr, v_arr, iteration + 1, effective_lr, dale_sign=d_sign, dale_axis=d_axis)
+  else:
+      for p_arr, g_arr, _, mem_arr, d_sign, d_axis in _param_specs:
+          adagrad_step(p_arr, g_arr, mem_arr, effective_lr, dale_sign=d_sign, dale_axis=d_axis)
 
   data_pointer += sequence_length
   iteration += 1
@@ -1047,6 +1058,7 @@ np.savez(
     timestep_noise_std=np.array(timestep_noise_std, dtype=np.float64),
     dropout_rate=np.array(dropout_rate, dtype=np.float64),
     l2_lambda=np.array(l2_lambda, dtype=np.float64),
+    optimizer=np.array(optimizer),
     **snapshot_arrays,
 )
 print(f'saved trained model to {model_out}')

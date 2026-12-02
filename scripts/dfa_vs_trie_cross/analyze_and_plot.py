@@ -28,7 +28,7 @@ from sklearn.model_selection import StratifiedKFold
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 REPO = Path(__file__).resolve().parents[2]
-ROOT = REPO / "experiments" / "dfa_vs_trie_cross_snap_ns"
+ROOT = REPO / "experiments" / "dfa_vs_trie_cross_sgd_ns"
 sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(Path(__file__).resolve().parent)]
 
 from trie_oracle import sample_labels  # noqa: E402

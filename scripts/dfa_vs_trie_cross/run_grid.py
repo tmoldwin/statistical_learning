@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-OUT_ROOT = REPO / "experiments" / "dfa_vs_trie_cross_snap_ns"
+OUT_ROOT = REPO / "experiments" / "dfa_vs_trie_cross_sgd_ns"
 VOCABS = ("dfa13_trie60", "dfa25_trie60", "dfa49_trie60", "dfa25_trie30", "dfa25_trie120")
 HS = (32, 100)
 SEEDS = (1, 2, 3, 4, 5)

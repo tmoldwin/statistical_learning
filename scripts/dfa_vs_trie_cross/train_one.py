@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-OUT_ROOT = REPO / "experiments" / "dfa_vs_trie_cross_snap_ns"
+OUT_ROOT = REPO / "experiments" / "dfa_vs_trie_cross_sgd_ns"
 sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent)]
 
 from experiment import TASKS  # noqa: E402
@@ -30,9 +30,9 @@ def main() -> None:
 
     out_dir = OUT_ROOT / f"{a.vocab}_h{a.hidden}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    inp = out_dir / "input.txt"
+    inp = out_dir / f"input_seed{a.seed}.txt"
     if not inp.is_file():
-        inp.write_text(generate_sequence(words, int(cfg["chars"]), seed=1), encoding="utf-8")
+        inp.write_text(generate_sequence(words, int(cfg["chars"]), seed=100 + a.seed), encoding="utf-8")
 
     sys.argv = [
         "min_char_rnn.py",
@@ -40,6 +40,7 @@ def main() -> None:
         "--model", str(out_dir / f"model_seed{a.seed}.npz"),
         "--hidden-size", str(a.hidden),
         "--sequence-length", str(cfg["sequence_length"]),
+        "--optimizer", "sgd",
         "--learning-rate", str(cfg["learning_rate"]),
         "--steps", str(cfg["steps"]),
         "--exp", task,

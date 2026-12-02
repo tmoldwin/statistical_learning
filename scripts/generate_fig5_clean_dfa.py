@@ -92,11 +92,12 @@ def main() -> None:
     axA.set_xlim(2, 52); axA.grid(True, alpha=0.25); add_letter(axA, "A")
 
     # B: val CE
+    max_it = max(float(d["m_it"][-1]) for d in records) * 1.04
     axB = fig.add_subplot(gs_top[0, 1])
     for d in records:
         axB.plot(d["m_it"], d["m_val"], color=cmap(norm(d["dfa"])), lw=1.25, alpha=0.85)
     axB.set_xlabel("iteration"); axB.set_ylabel("val CE / char")
-    axB.set_xlim(0, 31000); axB.set_ylim(0, 3.6); axB.grid(True, alpha=0.25); add_letter(axB, "B")
+    axB.set_xlim(0, max_it); axB.set_ylim(0, 3.6); axB.grid(True, alpha=0.25); add_letter(axB, "B")
 
     # C: word error
     axC = fig.add_subplot(gs_top[0, 2])
@@ -104,7 +105,7 @@ def main() -> None:
         axC.plot(d["m_it"], d["m_err"], color=cmap(norm(d["dfa"])), lw=1.25, alpha=0.85)
     axC.axhline(0.03, color="#333333", ls="--", lw=1.0, alpha=0.8)
     axC.set_xlabel("iteration"); axC.set_ylabel("word error")
-    axC.set_xlim(0, 31000); axC.set_ylim(-0.02, 1.04); axC.grid(True, alpha=0.25); add_letter(axC, "C")
+    axC.set_xlim(0, max_it); axC.set_ylim(-0.02, 1.04); axC.grid(True, alpha=0.25); add_letter(axC, "C")
 
     # D: PC variance spectra
     axD = fig.add_subplot(gs_top[0, 3])
@@ -137,7 +138,7 @@ def main() -> None:
         ("F", "within-DFA cosine", np.array([d["within_dfa"] for d in records]), "poly2", (0.50, 1.02)),
         (None, "between-DFA cosine", np.array([d["between_dfa"] for d in records]), "log", (-0.42, 0.12)),
         (None, "Δ cosine (within − between)", np.array([d["within_dfa"] - d["between_dfa"] for d in records]), "poly2", (0.50, 1.30)),
-        ("G", "mean unit correlation $\\langle |r| \\rangle$", np.array([d["unit_corr"] for d in records]), "poly2", (0.15, 0.46)),
+        ("G", "mean unit correlation $\\langle |r| \\rangle$", np.array([d["unit_corr"] for d in records]), "log", (0.15, 0.67)),
     ]
     for col, (lbl, ylab, y, kind, ylim) in enumerate(bot_specs):
         ax = fig.add_subplot(gs_bot[0, col])

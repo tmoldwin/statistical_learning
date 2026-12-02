@@ -29,7 +29,7 @@ from scipy.stats import gaussian_kde
 
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
-CKPT_DIR = SCRATCH / "checkpoints"
+CKPT_DIR = REPO / "experiments" / "mixed_vocab_dfa_sgd"
 OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v8.jpg"
 
 sys.path.insert(0, str(SCRATCH))

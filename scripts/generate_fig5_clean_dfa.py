@@ -1,10 +1,9 @@
-"""Generate Figure 5 (v10) for the 50 mixed-length English vocabularies showing both DFA-state and Trie-state axes.
+"""Generate clean Figure 5 (v9) for the 50 mixed-length English vocabularies focused solely on Minimal DFA & dimensionality.
 
-Row 1 (A-D):   Learning steps, val CE, word error, PC variance spectra indexed/colored by DFA states.
-Row 2 (A'-D'): Same four panels indexed/colored by Trie states (highlighting the r = 0.95 confound).
-Row 3 (E):     Representative 100-step hidden-unit activity rasters (labeled with DFA, Trie, and <|r|>).
-Row 4 (F-G):   Minimal-DFA cosine geometry (within, between, delta) and unit correlation <|r|> vs DFA states.
-Row 5 (F'-G'): Same four panels plotted vs Trie states.
+Row 1 (A-D): Learning steps vs DFA, val CE curves, word error curves, closed-loop PC variance spectra.
+Row 2 (E):   Representative 100-step hidden-unit activity rasters from DFA 4 to DFA 49.
+Row 3 (F-G): Minimal-DFA population cosine geometry (within, between -> near-orthogonal, delta cos)
+             plus mean absolute unit correlation <|r|> vs DFA states across all 50 vocabularies.
 """
 from __future__ import annotations
 
@@ -25,13 +24,8 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 import generate_fig5_clean as g5  # noqa: E402
 
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v10.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v9.jpg"
 COL_DFA = "#0072B2"
-COL_TRIE = "#332288"
-
-
-def count_trie_states(words: list[str]) -> int:
-    return len({w[:i] for w in words for i in range(1, len(w) + 1)})
 
 
 def main() -> None:
@@ -44,7 +38,6 @@ def main() -> None:
         words = list(r["words"])
         npz = np.load(g5.CKPT_DIR / f"{rid}_seed1.npz", allow_pickle=True)
         n_dfa, hs_tf, labels = g5.teacher_forced_rollout(npz, words)
-        n_trie = count_trie_states(words)
         cond_h, cond_labels = g5.condense_by_prefix(hs_tf, labels)
         within_cos, between_cos = g5.within_between_cosine(cond_h, cond_labels)
 
@@ -61,7 +54,7 @@ def main() -> None:
         stop_it = float(m_it[hits[0]]) if len(hits) else float(m_it[-1])
 
         records.append({
-            "rid": rid, "dfa": n_dfa, "trie": n_trie, "stop_it": stop_it,
+            "rid": rid, "dfa": n_dfa, "stop_it": stop_it,
             "m_it": m_it, "m_val": m_val, "m_err": m_err,
             "evr": evr[:20], "raster_h": hs_cl[:100],
             "unit_corr": g5.mean_abs_unit_corr(hs_cl),
@@ -70,121 +63,98 @@ def main() -> None:
 
     records.sort(key=lambda d: d["dfa"])
     dfas = np.array([d["dfa"] for d in records], dtype=float)
-    tries = np.array([d["trie"] for d in records], dtype=float)
-    log_it = np.log10(np.array([d["stop_it"] for d in records], dtype=float))
+    cmap = plt.get_cmap("viridis")
+    norm = Normalize(vmin=float(dfas.min()), vmax=float(dfas.max()))
 
     plt.rcParams.update({
         "font.family": "DejaVu Sans", "axes.linewidth": 0.9,
-        "xtick.labelsize": 8.8, "ytick.labelsize": 8.8,
-        "axes.labelsize": 9.4, "axes.spines.top": False, "axes.spines.right": False,
+        "xtick.labelsize": 9.2, "ytick.labelsize": 9.2,
+        "axes.labelsize": 10.0, "axes.spines.top": False, "axes.spines.right": False,
     })
 
-    fig = plt.figure(figsize=(15.4, 15.6), facecolor="white")
-    gs_r1 = gridspec.GridSpec(1, 4, left=0.055, right=0.922, top=0.968, bottom=0.812, wspace=0.30)
-    gs_r2 = gridspec.GridSpec(1, 4, left=0.055, right=0.922, top=0.768, bottom=0.612, wspace=0.30)
-    gs_r3 = gridspec.GridSpec(1, 4, left=0.055, right=0.922, top=0.555, bottom=0.432, wspace=0.14)
-    gs_r4 = gridspec.GridSpec(1, 4, left=0.055, right=0.922, top=0.368, bottom=0.212, wspace=0.30)
-    gs_r5 = gridspec.GridSpec(1, 4, left=0.055, right=0.922, top=0.168, bottom=0.032, wspace=0.30)
+    fig = plt.figure(figsize=(15.4, 10.2), facecolor="white")
+    gs_top = gridspec.GridSpec(1, 4, left=0.055, right=0.925, top=0.950, bottom=0.695, wspace=0.30)
+    gs_mid = gridspec.GridSpec(1, 4, left=0.055, right=0.925, top=0.605, bottom=0.415, wspace=0.14)
+    gs_bot = gridspec.GridSpec(1, 4, left=0.055, right=0.925, top=0.315, bottom=0.070, wspace=0.30)
 
     def add_letter(ax, ch):
-        ax.text(-0.18, 1.07, ch, transform=ax.transAxes, fontsize=13.5, fontweight="bold", va="bottom", ha="left")
+        ax.text(-0.17, 1.07, ch, transform=ax.transAxes, fontsize=14.5, fontweight="bold", va="bottom", ha="left")
 
-    # ---- Rows 1 & 2: Learning speed, val CE, word error, PC variance (by DFA, then by Trie) ----
+    # A: log10 iters to 3% err vs DFA
+    axA = fig.add_subplot(gs_top[0, 0])
+    log_it = np.log10(np.array([d["stop_it"] for d in records], dtype=float))
+    axA.scatter(dfas, log_it, s=26, color="#555555", alpha=0.82, edgecolors="white", linewidths=0.35, zorder=3)
+    xs_s, ys_s, r2_it = g5.fit_smooth_curve(dfas, log_it, kind="sigmoid")
+    if xs_s is not None:
+        axA.plot(xs_s, ys_s, color="#111111", lw=2.0, zorder=4)
+    axA.text(0.06, 0.90, f"$R^2$ = {r2_it:.2f}", transform=axA.transAxes, fontsize=10.0)
+    axA.set_xlabel("DFA states"); axA.set_ylabel("log10 iters to 3% err")
+    axA.set_xlim(2, 52); axA.grid(True, alpha=0.25); add_letter(axA, "A")
+
+    # B: val CE
+    axB = fig.add_subplot(gs_top[0, 1])
+    for d in records:
+        axB.plot(d["m_it"], d["m_val"], color=cmap(norm(d["dfa"])), lw=1.25, alpha=0.85)
+    axB.set_xlabel("iteration"); axB.set_ylabel("val CE / char")
+    axB.set_xlim(0, 31000); axB.set_ylim(0, 3.6); axB.grid(True, alpha=0.25); add_letter(axB, "B")
+
+    # C: word error
+    axC = fig.add_subplot(gs_top[0, 2])
+    for d in records:
+        axC.plot(d["m_it"], d["m_err"], color=cmap(norm(d["dfa"])), lw=1.25, alpha=0.85)
+    axC.axhline(0.03, color="#333333", ls="--", lw=1.0, alpha=0.8)
+    axC.set_xlabel("iteration"); axC.set_ylabel("word error")
+    axC.set_xlim(0, 31000); axC.set_ylim(-0.02, 1.04); axC.grid(True, alpha=0.25); add_letter(axC, "C")
+
+    # D: PC variance spectra
+    axD = fig.add_subplot(gs_top[0, 3])
     pcs = np.arange(1, 21)
-    row_specs = [
-        (gs_r1, dfas, "DFA states", "viridis", (2, 52), ["A", "B", "C", "D"], [0.936, 0.812, 0.011, 0.156]),
-        (gs_r2, tries, "Trie states", "plasma", (0, 102), ["A'", "B'", "C'", "D'"], [0.936, 0.612, 0.011, 0.156]),
-    ]
-    axA_ref = None
-    for gs_row, xvals, xlabel, cmap_name, xlim, letters, cb_rect in row_specs:
-        cmap = plt.get_cmap(cmap_name)
-        norm = Normalize(vmin=float(xvals.min()), vmax=float(xvals.max()))
-        order = np.argsort(xvals)
+    for d in records:
+        axD.plot(pcs, d["evr"], color=cmap(norm(d["dfa"])), lw=1.35, alpha=0.85)
+    axD.set_xlabel("PC index"); axD.set_ylabel("% PC variance")
+    axD.set_xlim(1, 20); axD.set_ylim(0, 54); axD.grid(True, alpha=0.25); add_letter(axD, "D")
 
-        ax0 = fig.add_subplot(gs_row[0, 0])
-        if axA_ref is None:
-            axA_ref = ax0
-        ax0.scatter(xvals, log_it, s=24, color="#555555", alpha=0.82, edgecolors="white", linewidths=0.35, zorder=3)
-        xs_s, ys_s, r2_it = g5.fit_smooth_curve(xvals, log_it, kind="sigmoid")
-        if xs_s is not None:
-            ax0.plot(xs_s, ys_s, color="#111111", lw=2.0, zorder=4)
-        ax0.text(0.06, 0.89, f"$R^2$ = {r2_it:.2f}", transform=ax0.transAxes, fontsize=9.6)
-        ax0.set_xlabel(xlabel); ax0.set_ylabel("log10 iters to 3% err")
-        ax0.set_xlim(xlim); ax0.grid(True, alpha=0.25); add_letter(ax0, letters[0])
+    cb = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=fig.add_axes([0.940, 0.695, 0.011, 0.255]))
+    cb.set_label("DFA states", fontsize=9.8)
 
-        ax1 = fig.add_subplot(gs_row[0, 1])
-        for idx in order:
-            d = records[idx]
-            ax1.plot(d["m_it"], d["m_val"], color=cmap(norm(xvals[idx])), lw=1.2, alpha=0.85)
-        ax1.set_xlabel("iteration"); ax1.set_ylabel("val CE / char")
-        ax1.set_xlim(0, 31000); ax1.set_ylim(0, 3.6); ax1.grid(True, alpha=0.25); add_letter(ax1, letters[1])
-
-        ax2 = fig.add_subplot(gs_row[0, 2])
-        for idx in order:
-            d = records[idx]
-            ax2.plot(d["m_it"], d["m_err"], color=cmap(norm(xvals[idx])), lw=1.2, alpha=0.85)
-        ax2.axhline(0.03, color="#333333", ls="--", lw=1.0, alpha=0.8)
-        ax2.set_xlabel("iteration"); ax2.set_ylabel("word error")
-        ax2.set_xlim(0, 31000); ax2.set_ylim(-0.02, 1.04); ax2.grid(True, alpha=0.25); add_letter(ax2, letters[2])
-
-        ax3 = fig.add_subplot(gs_row[0, 3])
-        for idx in order:
-            d = records[idx]
-            ax3.plot(pcs, d["evr"], color=cmap(norm(xvals[idx])), lw=1.3, alpha=0.85)
-        ax3.set_xlabel("PC index"); ax3.set_ylabel("% PC variance")
-        ax3.set_xlim(1, 20); ax3.set_ylim(0, 54); ax3.grid(True, alpha=0.25); add_letter(ax3, letters[3])
-
-        cb = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=fig.add_axes(cb_rect))
-        cb.set_label(xlabel, fontsize=9.2)
-
-    # ---- Row 3 (E): Representative rasters ----
+    # E: Representative rasters
     targets = [4, 15, 27, 49]
     raster_recs = [min(records, key=lambda d: abs(d["dfa"] - t)) for t in targets]
-    posA = axA_ref.get_position()
-    fig.text(posA.x0 - 0.18 * posA.width, 0.563, "E", fontsize=13.5, fontweight="bold", va="bottom", ha="left")
+    posA = axA.get_position()
+    fig.text(posA.x0 - 0.17 * posA.width, 0.618, "E", fontsize=14.5, fontweight="bold", va="bottom", ha="left")
     for col, d in enumerate(raster_recs):
-        axE = fig.add_subplot(gs_r3[0, col])
+        axE = fig.add_subplot(gs_mid[0, col])
         h = d["raster_h"]
         order = leaves_list(linkage(h.T, method="average", metric="euclidean"))
         axE.imshow(h[:, order].T, aspect="auto", interpolation="nearest", cmap="RdBu_r", vmin=-1.0, vmax=1.0)
         axE.set_xticks([]); axE.set_yticks([])
         for sp in axE.spines.values():
             sp.set_visible(False)
-        axE.set_xlabel(f"DFA={d['dfa']}, Trie={d['trie']}   $\\langle |r| \\rangle$={d['unit_corr']:.2f}", fontsize=9.5, labelpad=5)
+        axE.set_xlabel(f"DFA={d['dfa']}   $\\langle |r| \\rangle$={d['unit_corr']:.2f}", fontsize=10.2, labelpad=6)
 
-    # ---- Rows 4 & 5: Minimal DFA cosine geometry + unit correlation <|r|> vs DFA, then vs Trie ----
-    y_within = np.array([d["within_dfa"] for d in records])
-    y_between = np.array([d["between_dfa"] for d in records])
-    y_delta = y_within - y_between
-    y_corr = np.array([d["unit_corr"] for d in records])
-
-    bot_rows = [
-        (gs_r4, dfas, "DFA states", (2, 52), COL_DFA, "F", "G"),
-        (gs_r5, tries, "Trie states", (0, 102), COL_TRIE, "F'", "G'"),
+    # Row 3 (F-G): Minimal DFA cosine geometry + unit decorrelation <|r|>
+    bot_specs = [
+        ("F", "within-DFA cosine", np.array([d["within_dfa"] for d in records]), "poly2", (0.50, 1.02)),
+        (None, "between-DFA cosine", np.array([d["between_dfa"] for d in records]), "log", (-0.42, 0.12)),
+        (None, "Δ cosine (within − between)", np.array([d["within_dfa"] - d["between_dfa"] for d in records]), "poly2", (0.50, 1.30)),
+        ("G", "mean unit correlation $\\langle |r| \\rangle$", np.array([d["unit_corr"] for d in records]), "poly2", (0.15, 0.46)),
     ]
-    for gs_row, xvals, xlabel, xlim, col_c, lblF, lblG in bot_rows:
-        specs = [
-            (lblF, "within-DFA cosine", y_within, "poly2", (0.50, 1.02), col_c),
-            (None, "between-DFA cosine", y_between, "log", (-0.42, 0.12), col_c),
-            (None, "Δ cosine (within − between)", y_delta, "poly2", (0.50, 1.30), col_c),
-            (lblG, "mean unit correlation $\\langle |r| \\rangle$", y_corr, "poly2", (0.15, 0.46), "#333333"),
-        ]
-        for col, (lbl, ylab, y, kind, ylim, color) in enumerate(specs):
-            ax = fig.add_subplot(gs_row[0, col])
-            mask = np.isfinite(y)
-            ax.scatter(xvals[mask], y[mask], s=26, color=color, alpha=0.82, edgecolors="white", linewidths=0.35, zorder=3)
-            xs_f, ys_f, _ = g5.fit_smooth_curve(xvals[mask], y[mask], kind=kind)
-            if xs_f is not None:
-                ax.plot(xs_f, ys_f, color=color, lw=2.1, zorder=4)
-            if col == 1:
-                ax.axhline(0.0, color="#666666", ls=":", lw=1.0)
-            ax.set_xlabel(xlabel); ax.set_ylabel(ylab)
-            ax.set_xlim(xlim); ax.set_ylim(ylim); ax.grid(True, alpha=0.25)
-            if lbl:
-                add_letter(ax, lbl)
+    for col, (lbl, ylab, y, kind, ylim) in enumerate(bot_specs):
+        ax = fig.add_subplot(gs_bot[0, col])
+        mask = np.isfinite(y)
+        color = COL_DFA if col < 3 else "#333333"
+        ax.scatter(dfas[mask], y[mask], s=28, color=color, alpha=0.82, edgecolors="white", linewidths=0.35, zorder=3)
+        xs_f, ys_f, _ = g5.fit_smooth_curve(dfas[mask], y[mask], kind=kind)
+        if xs_f is not None:
+            ax.plot(xs_f, ys_f, color=color, lw=2.2, zorder=4)
+        if col == 1:
+            ax.axhline(0.0, color="#666666", ls=":", lw=1.0)
+        ax.set_xlabel("DFA states"); ax.set_ylabel(ylab)
+        ax.set_xlim(2, 52); ax.set_ylim(ylim); ax.grid(True, alpha=0.25)
+        if lbl:
+            add_letter(ax, lbl)
 
-    fig.savefig(OUT_PATH, dpi=180, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
-    plt.close(fig)
+    fig.savefig(OUT_PATH, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", OUT_PATH)
 
 

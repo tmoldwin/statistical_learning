@@ -93,7 +93,7 @@ def main() -> None:
     pcs = np.arange(1, 21)
     row_specs = [
         (gs_r1, dfas, "DFA states", "viridis", (2, 52), ["A", "B", "C", "D"], [0.936, 0.812, 0.011, 0.156]),
-        (gs_r2, tries, "Trie states", "plasma", (0, 128), ["A'", "B'", "C'", "D'"], [0.936, 0.612, 0.011, 0.156]),
+        (gs_r2, tries, "Trie states", "plasma", (0, 102), ["A'", "B'", "C'", "D'"], [0.936, 0.612, 0.011, 0.156]),
     ]
     axA_ref = None
     for gs_row, xvals, xlabel, cmap_name, xlim, letters, cb_rect in row_specs:
@@ -160,7 +160,7 @@ def main() -> None:
 
     bot_rows = [
         (gs_r4, dfas, "DFA states", (2, 52), COL_DFA, "F", "G"),
-        (gs_r5, tries, "Trie states", (0, 128), COL_TRIE, "F'", "G'"),
+        (gs_r5, tries, "Trie states", (0, 102), COL_TRIE, "F'", "G'"),
     ]
     for gs_row, xvals, xlabel, xlim, col_c, lblF, lblG in bot_rows:
         specs = [

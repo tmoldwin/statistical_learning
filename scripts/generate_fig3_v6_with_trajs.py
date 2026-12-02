@@ -170,17 +170,20 @@ def main() -> None:
     hs_cl, stream_cl = closed_loop_rollout_words(npz, n_steps=160, burn=80, seed=7)
     pts_cl = pca.transform(hs_cl)
     spans = parse_word_spans(stream_cl, list(g23.g3.WORDS))
-    pos_cmap = plt.get_cmap("viridis")
+    word_colors = {
+        "ate": "#1f77b4", "cat": "#ff7f0e", "hat": "#2ca02c",
+        "plate": "#d62728", "plum": "#9467bd", "slate": "#8c564b", "slum": "#e377c2",
+    }
 
-    # Draw word-end return arrows (dotted grey) and in-word trajectories (colored by position from start)
+    # Draw word-end return arrows (dotted grey) and in-word trajectories (colored by word, bigger arrows)
     for k, (i0, i1, w) in enumerate(spans):
         L = i1 - i0
+        col_w = word_colors[w]
         for j in range(L - 1):
-            col_p = pos_cmap(0.12 + 0.78 * (j / max(L - 1, 1)))
             axC.annotate(
                 "", xy=(pts_cl[i0 + j + 1, 0], pts_cl[i0 + j + 1, 1]),
                 xytext=(pts_cl[i0 + j, 0], pts_cl[i0 + j, 1]),
-                arrowprops=dict(arrowstyle="-|>", color=col_p, lw=1.15, alpha=0.72, mutation_scale=8),
+                arrowprops=dict(arrowstyle="-|>", color=col_w, lw=1.35, alpha=0.72, mutation_scale=13),
                 zorder=3,
             )
         if k + 1 < len(spans) and spans[k + 1][0] == i1:
@@ -189,24 +192,26 @@ def main() -> None:
 
     # Mark accept hub points (completed words)
     end_idx = [i1 - 1 for _, i1, _ in spans]
-    axC.scatter(pts_cl[end_idx, 0], pts_cl[end_idx, 1], s=26, color="#004D40", edgecolors="white", lw=0.4, zorder=5, label="word end (hub)")
+    axC.scatter(pts_cl[end_idx, 0], pts_cl[end_idx, 1], s=26, color="#004D40", edgecolors="white", lw=0.4, zorder=5)
 
-    # Inset: same-word vs diff-word trajectory cosine in full H=50 space
+    # Compact inset: same-word vs diff-word trajectory cosine in full H=50 space
     hs_cl_long, stream_long = closed_loop_rollout_words(npz, n_steps=600, burn=80, seed=19)
     spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
     sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
-    ax_in = axC.inset_axes([0.66, 0.62, 0.32, 0.34])
-    ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.58, capsize=2.5, edgecolor="#222", lw=0.6)
-    ax_in.set_xticks([0, 1]); ax_in.set_xticklabels(["same", "diff"], fontsize=7.6)
-    ax_in.set_ylim(0, 1.15); ax_in.set_yticks([0, 0.5, 1.0]); ax_in.tick_params(axis="y", labelsize=7.2)
-    ax_in.set_title("traj. cos", fontsize=7.8, pad=2)
+    ax_in = axC.inset_axes([0.74, 0.70, 0.24, 0.26])
+    ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.58, capsize=2.0, edgecolor="#222", lw=0.5)
+    ax_in.set_xticks([0, 1]); ax_in.set_xticklabels(["same", "diff"], fontsize=6.8)
+    ax_in.set_ylim(0, 1.15); ax_in.set_yticks([0, 1.0]); ax_in.tick_params(axis="y", labelsize=6.6)
+    ax_in.set_title("traj. cos", fontsize=7.0, pad=1.5)
     ax_in.spines["top"].set_visible(False); ax_in.spines["right"].set_visible(False)
 
-    axC.set_title("Closed-loop word trajectories (same PCA plane)", fontsize=9.8, fontweight="bold")
+    axC.set_title("Closed-loop word trajectories (colored by word)", fontsize=9.8, fontweight="bold")
     axC.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=9.2)
     axC.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=9.2)
     axC.set_xlim(xlim); axC.set_ylim(ylim); axC.grid(True, linestyle=":", alpha=0.28)
-    axC.legend(loc="lower left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=7.8)
+    axC.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=1.8, label=w) for w in g23.g3.WORDS],
+               loc="upper left", ncol=2, frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=6.8,
+               handlelength=1.2, columnspacing=0.8, borderpad=0.35)
     axC.text(-0.15, 1.07, "C", transform=axC.transAxes, fontsize=15, fontweight="bold")
 
     # ---- Panel D (Row 2, Col 0): Single-timestep cosine similarity ----
@@ -295,7 +300,7 @@ def main() -> None:
 
     fig.savefig(OUT_FIG3, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     plt.close(fig)
-    print(f"Saved {OUT_FIG3} (traj cos: same={sm:.2f}+/-{ss:.2f}, diff={dm:.2f}+/-{ds:.2f})")
+    print(f"Saved {OUT_FIG3}")
 
 
 if __name__ == "__main__":

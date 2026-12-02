@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipPdf
 )
 $ErrorActionPreference = "Stop"
@@ -222,6 +222,9 @@ function Escape-TexPlain([string]$s) {
     $s = $s.Replace([string][char]0x2212, '$-$')       # − (minus)
     $s = $s.Replace([string][char]0x2605, '$\star$')   # ★
     $s = $s.Replace([string][char]0x00B7, '$\cdot$')   # ·
+    $s = $s.Replace([string][char]0x00D7, '$\times$')  # ×
+    $s = $s.Replace([string][char]0x0394, '$\Delta$')  # Δ
+    $s = $s.Replace([string][char]0x2022, '$\bullet$') # •
     $s = $s.Replace([string][char]0x03B5, '$\varepsilon$') # ε
     $s = $s.Replace([string][char]0x00F3, "\'o")       # ó
     $s = $s.Replace([string][char]0x00F6, '\"o')       # ö

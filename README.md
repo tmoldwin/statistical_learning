@@ -186,6 +186,16 @@ If dimensionality tracks only the minimal DFA (**Figure 5**), why can linear pro
 
 ---
 
+### 3.5 Direct word readout always trails trie-induced readout—confirming no dedicated word clusters
+
+A direct test of whether the RNN forms coherent "word" representations (clustering a word's states around a shared lexical direction) is to compare a **direct linear word decoder** ($`h_t \to w`$) against a **trie-induced word decoder** that first decodes the network's trie/prefix state and maps it deterministically to word identity ($`\sum_p P(w\mid p)\,P_{\text{net}}(p\mid h_t)`$). If consecutive letters of a word shared a lexical subspace, direct word decoding would match or outperform classifying 60 individual trie states and summing. Across all three controlled fixed-trie vocabularies (`DFA 13`, `DFA 25`, `DFA 49`) and all nine hidden sizes ($`H = 8\text{–}128`$), the exact opposite occurs (**Figure 7**): **direct word readout strictly lags trie-induced word readout at every single capacity** (`0.34` vs. `0.64` at $`H = 8`$, even dropping below the DFA-induced baseline of `0.48`, and `0.81` vs. `0.85` at $`H = 128`$). Because consecutive characters of a word occupy scattered, near-orthogonal state vectors rather than a shared word cluster, a single linear hyperplane per word struggles to group them at tight $`H`$ and only approaches the trie-induced readout once large $`H`$ supplies enough spare dimensions to stitch the scattered prefix states together.
+
+![Single-panel figure comparing direct word readout, word readout via trie readout, and word readout via DFA readout across hidden size H](paper/figures/compare/fig_word_direct_vs_trie.jpg)
+
+**Figure 7.** Direct linear word-identity decoding ($`h_t \to w`$, solid blue) compared against word decoding induced by the network's trie readout ($`\sum_p P(w\mid p)\,P_{\text{net}}(p\mid h_t)`$, dashed pink) and minimal-DFA readout ($`\sum_q P(w\mid q)\,P_{\text{net}}(q\mid h_t)`$, dotted red), averaged across the three fixed-trie vocabularies (`DFA 13`, `DFA 25`, `DFA 49`; 12 five-letter words, 6 vanilla SGD seeds, mean ± s.e.m.). Direct word readout trails trie-induced readout at every hidden size—and falls even below DFA-induced readout at $`H = 8`$—showing that word identity is not stored as a coherent lexical cluster but read out piecemeal from scattered prefix states.
+
+---
+
 ## 4. General Discussion
 
 ### 4.1 Active minimal DFA plus passive fading echoes: A unified recurrent theory of statistical learning

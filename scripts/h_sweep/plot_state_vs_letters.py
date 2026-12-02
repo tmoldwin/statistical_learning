@@ -23,7 +23,7 @@ fig, axs = plt.subplots(2, len(RIDS), figsize=(3.4 * len(RIDS), 5.8), facecolor=
 for c, rid in enumerate(RIDS):
     for r, f in enumerate(("prefix", "dfa")):
         ax = axs[r, c]
-        for key, ls, lw, alpha in (("direct", "-", 2.2, 1.0), ("via_soft_best", "--", 2.0, 0.95), ("via_best", ":", 1.6, 0.65)):
+        for key, ls, lw, alpha in (("direct", "-", 2.2, 1.0), ("via_soft_best", "--", 2.0, 0.95)):
             m = [np.mean([d[f][key] for d in D if d["rid"] == rid and d["H"] == h]) for h in HS]
             ax.plot(HS, m, color=COL[f], ls=ls, lw=lw, alpha=alpha, marker="o" if key == "direct" else None, ms=4)
         ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS]); ax.minorticks_off()
@@ -35,9 +35,8 @@ for c, rid in enumerate(RIDS):
         if r == 1:
             ax.set_xlabel("hidden units (H)")
 fig.legend(handles=[Line2D([0], [0], color="#444444", lw=2.2, marker="o", label="decoded directly from hidden state"),
-                    Line2D([0], [0], color="#444444", lw=2.0, ls="--", label="from network's letter memory (soft)"),
-                    Line2D([0], [0], color="#444444", lw=1.6, ls=":", alpha=0.7, label="from network's letter memory (hard)")],
-           loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.04))
+                    Line2D([0], [0], color="#444444", lw=2.0, ls="--", label="from network's letter memory (soft)")],
+           loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, -0.04))
 fig.subplots_adjust(left=0.08, right=0.99, top=0.93, bottom=0.14, wspace=0.28, hspace=0.3)
 fig.savefig(OUT, dpi=200, bbox_inches="tight", pad_inches=0.12, pil_kwargs={"quality": 95})
 print("Saved", OUT)

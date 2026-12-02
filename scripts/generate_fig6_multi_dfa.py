@@ -29,6 +29,7 @@ from scripts.h_sweep.run_multi_dfa_decay_sweep import BURN, N_STEPS, cv_cc_fast
 DATA_DECAY = REPO / "experiments" / "sgd_multi_dfa_decay" / "multi_dfa_decay.json"
 DATA_WORD = REPO / "experiments" / "sgd_multi_dfa_decay" / "word_vs_trie_readout.json"
 DATA_TRAJ = REPO / "experiments" / "sgd_multi_dfa_decay" / "full_traj_word_readout.json"
+DATA_WIN = REPO / "experiments" / "sgd_multi_dfa_decay" / "traj_window_word_readout.json"
 OUT_3X2 = REPO / "paper" / "figures" / "compare" / "fig_multi_dfa_decay_3x2.jpg"
 
 HS = (8, 12, 16, 24, 32, 48, 64, 96, 128)
@@ -237,27 +238,40 @@ def make_3x2() -> None:
     ax.legend(fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
     ax.text(-0.13, 1.06, "E", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
-    # Panel F: Full-trajectory word readout [h_1..h_5] by DFA size (DFA 13, 25, 49) vs H + DFA trajectory oracles
+    # Panel F: Trajectory steps needed from word end for 90% word decoding across DFA 13, 25, 49 vs H
     ax = fig.add_subplot(gs[2, 1])
     ax.spines["right"].set_visible(False)
+    win_runs = [r for r in json.loads(DATA_WIN.read_text(encoding="utf-8")) if r["vname"] in VNAMES]
+    ms5 = np.arange(1, 6)
+
+    def steps_needed(accs, thresh=0.90):
+        if accs[0] >= thresh:
+            return 1.0
+        for i in range(1, len(ms5)):
+            if accs[i] >= thresh:
+                frac = (thresh - accs[i - 1]) / max(accs[i] - accs[i - 1], 1e-9)
+                return float(ms5[i - 1] + frac)
+        return 5.5
+
     for vname, _, lbl, col, mk in VSPECS:
-        ax.axhline(traj_oracles[vname], color=col, ls=(0, (3, 2.5)), lw=1.3, alpha=0.68, zorder=1)
         means, ses = [], []
         for H in HS:
-            rr = [r for r in traj_runs if r["vname"] == vname and r["H"] == H]
-            vals = [r["traj_concat"] for r in rr]
+            rr = [r for r in win_runs if r["vname"] == vname and r["H"] == H]
+            vals = [steps_needed(np.array([r["by_m"][str(m)] for m in ms5])) for r in rr]
             means.append(np.mean(vals)); ses.append(np.std(vals) / np.sqrt(len(vals)))
         ax.errorbar(hs_arr, means, yerr=ses, color=col, marker=mk, ms=6.0, lw=2.3, capsize=2.8,
-                    label=f"full trajectory ({lbl})", zorder=3)
+                    label=lbl, zorder=3)
 
+    ax.axhline(5.0, color="#888", ls="--", lw=1.0, alpha=0.6)
+    ax.text(8.5, 5.10, "full 5-letter word", fontsize=8.0, color="#666")
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
-    ax.set_ylim(0.18, 1.06); ax.grid(True, alpha=0.20)
+    ax.set_ylim(0.7, 5.8); ax.set_yticks([1, 2, 3, 4, 5, 5.5]); ax.set_yticklabels(["1", "2", "3", "4", "5", ">5"])
+    ax.grid(True, alpha=0.22)
     ax.set_xlabel("hidden size H (capacity)")
-    ax.set_ylabel("full-trajectory word decoding")
-    ax.set_title("Full-trajectory readout across DFA sizes", fontsize=10.1, fontweight="bold")
-    h_f, l_f = ax.get_legend_handles_labels()
-    h_f.append(Line2D([0], [0], color="#555", ls=(0, (3, 2.5)), lw=1.35)); l_f.append("DFA trajectory oracle")
-    ax.legend(h_f, l_f, fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
+    ax.set_ylabel("trajectory steps needed\nfor 90% word decoding")
+    ax.set_title("Steps of trajectory needed to decode word", fontsize=10.1, fontweight="bold")
+    ax.legend(fontsize=8.2, frameon=True, facecolor="white", edgecolor="#DDD",
+              loc="lower left", bbox_to_anchor=(0.02, 0.22))
     ax.text(-0.13, 1.06, "F", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
     fig.savefig(OUT_3X2, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})

@@ -1,10 +1,12 @@
-"""Generate symmetric 2x4 Figure 6: Row 1 = Raw chance-corrected accuracy; Row 2 = Paired excess over DFA-state oracle.
+"""Generate symmetric 2x4 Figure 6: Row 1 = Raw chance-corrected accuracy; Row 2 = Paired excess over the trie (prefix) oracle.
+
+All oracles are trie oracles (best readout knowing only the within-word prefix; scripts/trie_oracle.py).
 
 Left 2x2 (A): Final PCA readout vs # PCs (1..20 // 100 star = all 100 PCs) for DFA 4-29 (n=25) & DFA 29-49 (n=25).
-              Top = Raw chance-corr. acc. (no oracle lines); Bottom = Paired excess (Acc_cc - DFA oracle).
+              Top = Raw chance-corr. acc. (no oracle lines); Bottom = Paired excess (Acc_cc - trie oracle).
 Right 2x2 (B): Early learning dynamics (15 PCs, progress 0.00-0.21) for DFA 4-29 & DFA 29-49,
                with dotted black word accuracy (1 - word err) and dotted indigo uniformity similarity (1 - TV(P, U)).
-               Top = Raw chance-corr. acc. (no oracle lines); Bottom = Paired excess (Acc_cc - DFA oracle).
+               Top = Raw chance-corr. acc. (no oracle lines); Bottom = Paired excess (Acc_cc - trie oracle).
 """
 
 from __future__ import annotations
@@ -26,12 +28,18 @@ import numpy as np
 REPO = Path(r"c:\Code\statistical_learning")
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
 CKPT_DIR = SCRATCH / "checkpoints"
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v12.jpg"
+# Panel B x-axis: "progress" (iteration / stop_iter) or "iter" (raw training iteration)
+X_MODE = "iter" if "--iter" in sys.argv else "progress"
+# In "iter" mode Panel B comes from learning_all6_raw_iters.json (compute_fig6b_raw_iters_all6.py):
+# all 6 features incl. prefix decoded on the SAME hidden states at each raw-iteration checkpoint.
+OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_decoding_raw_and_paired_v13.jpg"
 
 sys.path.insert(0, str(SCRATCH))
 sys.path.insert(0, str(REPO))
 
 import vocab_mixed_dfa as vmd
+sys.path.insert(0, str(REPO / "scripts"))
+from trie_oracle import trie_oracles, sample_labels, empirical_oracle_cc
 from vocab_diagrams import build_minimized_vocabulary_automaton
 
 FEATURES = ("char", "dfa", "position", "position_from_end", "word")
@@ -115,21 +123,27 @@ def main():
     pref_50 = json.loads((SCRATCH / "prefix_decoding_50.json").read_text(encoding="utf-8"))
     pref_final = pref_50["final"]
     pref_early = pref_50["early"]
+    raw6 = json.loads((SCRATCH / "learning_all6_raw_iters.json").read_text(encoding="utf-8")) if X_MODE == "iter" else None
     COL_PREFIX = "#332288"  # indigo (prefix / unminimized trie state)
 
     panels = sorted(mp["panels"], key=lambda p: p["n_dfa_states"])
     bin_low_panels = panels[:25]
     bin_high_panels = panels[25:]
 
+    # Trie (prefix) oracles per vocabulary, computed exactly from the word list
+    rid_words = {f"r{int(r['run_id']):02d}": list(r["words"]) for r in vmd.iter_runs()}
+    rid_trie = {rid: trie_oracles(w) for rid, w in rid_words.items()}
+    # Panel B (iter mode): trie oracle on the decoder's own sample (compute_fig6b_raw_iters_all6.eval_snapshot:
+    # rng seed 42, burn 120, 650 steps), i.e. truly paired with the decoders
+    rid_trie_b = {}
+    if X_MODE == "iter":
+        for rid, w in rid_words.items():
+            lab = sample_labels(w, n_steps=650, burn=120, seed=42, dfa_obj=build_minimized_vocabulary_automaton(w))
+            rid_trie_b[rid] = {f: (1.0 if f == "dfa" else empirical_oracle_cc(lab["prefix"], lab[f])) for f in lab}
     task_oracles: dict[str, dict[str, float]] = {}
     for p in panels:
-        task_oracles[p["task"]] = {}
-        for f in FEATURES:
-            if f == "dfa":
-                task_oracles[p["task"]][f] = 1.0
-            else:
-                v = p["features"].get(f, {}).get("dfa_oracle_cc", np.nan)
-                task_oracles[p["task"]][f] = float(v) if (v is not None and np.isfinite(v)) else np.nan
+        rid = "r" + p["task"].split("_r")[1][:2]
+        task_oracles[p["task"]] = {f: rid_trie[rid][f] for f in FEATURES}
 
     prog_grid = np.linspace(0.0, 0.21, 15)
     unif_curves = compute_uniformity_curves(prog_grid)
@@ -137,7 +151,8 @@ def main():
     low_tasks = {p["task"] for p in bin_low_panels}
     high_tasks = {p["task"] for p in bin_high_panels}
 
-    def agg_learning(task_set, pc_key: str, subtract_oracle: bool):
+    def agg_learning(task_set, pc_key: str, subtract_oracle: bool, x_key: str = "progress", grid=None):
+        grid = prog_grid if grid is None else grid
         feat_curves = {f: [] for f in FEATURES}
         we_curves = []
         n_curves = 0
@@ -145,13 +160,13 @@ def main():
             t = run["task"]
             if t not in task_set:
                 continue
-            snaps = sorted(run["snaps"], key=lambda s: float(s["progress"]))
-            ps = np.array([float(s["progress"]) for s in snaps], dtype=float)
+            snaps = sorted(run["snaps"], key=lambda s: float(s[x_key]))
+            ps = np.array([float(s[x_key]) for s in snaps], dtype=float)
             if len(ps) < 2:
                 continue
             n_curves += 1
             wes = np.array([float(s["word_err"]) for s in snaps], dtype=float)
-            we_curves.append(np.interp(prog_grid, ps, wes))
+            we_curves.append(np.interp(grid, ps, wes))
             for f in FEATURES:
                 oc = task_oracles.get(t, {}).get(f, np.nan) if subtract_oracle else 0.0
                 if subtract_oracle and not np.isfinite(oc):
@@ -163,7 +178,7 @@ def main():
                 ], dtype=float)
                 m = np.isfinite(ys)
                 if np.count_nonzero(m) >= 2:
-                    feat_curves[f].append(np.interp(prog_grid, ps[m], ys[m]))
+                    feat_curves[f].append(np.interp(grid, ps[m], ys[m]))
         stats = {}
         for f in FEATURES:
             if feat_curves[f]:
@@ -199,7 +214,7 @@ def main():
     ]):
         for row, (subtract_oracle, ylab, ylim, yticks) in enumerate([
             (False, "raw PCA\nchance-corr. acc.", (-0.04, 1.05), [0.0, 0.25, 0.50, 0.75, 1.00]),
-            (True, "paired PCA\nAcc − DFA oracle", (-0.72, 0.50), [-0.50, -0.25, 0.00, 0.25, 0.50]),
+            (True, "paired PCA\nAcc − trie oracle", (-1.06, 0.12), [-1.00, -0.75, -0.50, -0.25, 0.00]),
         ]):
             ax = fig.add_subplot(gs_L[row, col])
             if subtract_oracle:
@@ -242,11 +257,11 @@ def main():
             p_bin = [d for d in pref_final if (d["n_dfa"] < 29 if bname == "low" else d["n_dfa"] >= 29)]
             if p_bin:
                 p_curves = np.array([
-                    [v - (d["oracle_cc"] if subtract_oracle else 0.0) for v in d["by_k_cc"]]
+                    [v - (rid_trie[d["rid"]]["prefix"] if subtract_oracle else 0.0) for v in d["by_k_cc"]]
                     for d in p_bin
                 ], dtype=float)
                 p_fulls = np.array([
-                    d["full_cc"] - (d["oracle_cc"] if subtract_oracle else 0.0)
+                    d["full_cc"] - (rid_trie[d["rid"]]["prefix"] if subtract_oracle else 0.0)
                     for d in p_bin
                 ], dtype=float)
                 ym, yse = mean_sem(p_curves)
@@ -289,27 +304,48 @@ def main():
         unif_mean, unif_se = unif_curves[bname]
         for row, (subtract_oracle, ylab, ylim, yticks) in enumerate([
             (False, "raw (all PCs)\nchance-corr. acc.", (-0.04, 1.05), [0.0, 0.25, 0.50, 0.75, 1.00]),
-            (True, "paired (all PCs)\nAcc − DFA oracle", (-0.72, 0.50), [-0.50, -0.25, 0.00, 0.25, 0.50]),
+            (True, "paired (all PCs)\nAcc − trie oracle", (-1.06, 0.12), [-1.00, -0.75, -0.50, -0.25, 0.00]),
         ]):
             ax = fig.add_subplot(gs_R[row, col])
             if subtract_oracle:
                 ax.axhline(0.0, color="#333333", ls="--", lw=1.25, alpha=0.85, zorder=2)
 
-            stats, (we_m, we_se), n_curves = agg_learning(tset, "full", subtract_oracle=subtract_oracle)
+            if X_MODE == "iter":
+                xg = np.asarray(raw6["iters"], dtype=float)
+                rbin = [r for r in raw6["runs"] if (r["n_dfa"] < 29 if bname == "low" else r["n_dfa"] >= 29)]
+                n_curves = len(rbin)
+                stats = {}
+                for f in FEATURES + ("prefix",):
+                    arr = np.array([
+                        np.asarray(r["curves_cc"][f], dtype=float)
+                        - (rid_trie_b[r["rid"]][f] if subtract_oracle else 0.0)
+                        for r in rbin
+                    ], dtype=float)
+                    stats[f] = mean_sem(arr)
+                we_m, we_se = mean_sem(np.array([r["word_err"] for r in rbin], dtype=float))
+            else:
+                xg = prog_grid
+                stats, (we_m, we_se), n_curves = agg_learning(tset, "full", subtract_oracle=subtract_oracle)
             for f in FEATURES:
                 col_c = FEATURE_COLORS[f]
                 if f in stats:
                     ym, yse = stats[f]
                     lo = np.clip(ym - yse, 0, 1) if not subtract_oracle else ym - yse
                     hi = np.clip(ym + yse, 0, 1) if not subtract_oracle else ym + yse
-                    ax.fill_between(prog_grid, lo, hi, color=col_c, alpha=0.18, zorder=3)
-                    ax.plot(prog_grid, ym, color=col_c, lw=2.1, zorder=4)
+                    ax.fill_between(xg, lo, hi, color=col_c, alpha=0.18, zorder=3)
+                    ax.plot(xg, ym, color=col_c, lw=2.1, zorder=4)
+            if "prefix" in stats:
+                ym, yse = stats["prefix"]
+                lo = np.clip(ym - yse, 0, 1) if not subtract_oracle else ym - yse
+                hi = np.clip(ym + yse, 0, 1) if not subtract_oracle else ym + yse
+                ax.fill_between(xg, lo, hi, color=COL_PREFIX, alpha=0.16, zorder=3)
+                ax.plot(xg, ym, color=COL_PREFIX, lw=2.1, zorder=4)
 
             ax2 = ax.twinx()
             wa_m = 1.0 - we_m
-            ax2.fill_between(prog_grid, np.clip(wa_m - we_se, 0, 1), np.clip(wa_m + we_se, 0, 1),
+            ax2.fill_between(xg, np.clip(wa_m - we_se, 0, 1), np.clip(wa_m + we_se, 0, 1),
                              color="#222222", alpha=0.10, zorder=1)
-            ax2.plot(prog_grid, wa_m, color="#111111", ls=":", lw=2.2, zorder=5)
+            ax2.plot(xg, wa_m, color="#111111", ls=":", lw=2.2, zorder=5)
 
             ax2.set_ylim(-0.04, 1.05)
             ax2.set_yticks([0.0, 0.25, 0.50, 0.75, 1.00])
@@ -324,11 +360,15 @@ def main():
                 ax.set_title(f"{title_prefix}  (n=25 vocabs, {n_curves} curves)", pad=6)
                 ax.set_xticklabels([])
             else:
-                ax.set_xlabel("progress")
+                ax.set_xlabel("training iteration" if X_MODE == "iter" else "progress")
             if col == 0:
                 ax.set_ylabel(ylab)
-            ax.set_xlim(0.0, 0.21)
-            ax.set_xticks([0.00, 0.05, 0.10, 0.15, 0.20])
+            if X_MODE == "iter":
+                ax.set_xlim(0.0, 700.0)
+                ax.set_xticks([0, 175, 350, 525, 700])
+            else:
+                ax.set_xlim(0.0, 0.21)
+                ax.set_xticks([0.00, 0.05, 0.10, 0.15, 0.20])
             ax.set_ylim(*ylim)
             ax.set_yticks(yticks)
             ax.grid(True, alpha=0.22)
@@ -339,7 +379,7 @@ def main():
         for f in FEATURES
     ] + [Line2D([0], [0], color=COL_PREFIX, lw=2.2, label="prefix (trie state)")]
     ref_handles = [
-        Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="DFA-state oracle (0.0)"),
+        Line2D([0], [0], color="#333333", lw=1.3, ls="--", label="trie oracle (0.0)"),
         Line2D([0], [0], color="#444444", marker="*", markersize=8.5, ls="None", label="all 100 PCs (full H)"),
         Line2D([0], [0], color="#111111", lw=2.2, ls=":", label="word accuracy (1 − word err)"),
     ]
@@ -372,7 +412,7 @@ def main():
 
     runs = list(vmd.iter_runs())
     m_end_raw = {"full": [], "pca10": [], "pca5": [], "orac": [], "pref": []}
-    m_end_pair = {"full": [], "pca10": [], "pca5": [], "pref": []}
+    m_end_pair = {"full": [], "pca10": [], "pca5": []}
     dfa_list, last_full, last_pca10, last_pca5, last_orac = [], [], [], [], []
     for r in runs:
         words = list(r["words"])
@@ -391,10 +431,9 @@ def main():
         m_end_raw["pca5"].append(p5_e)
         m_end_raw["orac"].append(o_e)
         m_end_raw["pref"].append(pf_e)
-        m_end_pair["full"].append(f_e - o_e)
-        m_end_pair["pca10"].append(p10_e - o_e)
-        m_end_pair["pca5"].append(p5_e - o_e)
-        m_end_pair["pref"].append(pf_e - o_e)
+        m_end_pair["full"].append(f_e - pf_e)
+        m_end_pair["pca10"].append(p10_e - pf_e)
+        m_end_pair["pca5"].append(p5_e - pf_e)
         if np.isfinite(f_e[0]):
             dfa_list.append(n_dfa)
             last_full.append(float(f_e[0]))
@@ -409,18 +448,18 @@ def main():
     COL_ORAC = "#666666"   # grey dashed (DFA-state oracle)
     xs_pos = np.arange(6)
 
-    # C1 (Col 0): Raw word readout vs letters remaining until word end (with BOTH prefix & DFA oracles)
-    # C2 (Col 1): Paired word readout excess (Acc - DFA oracle) vs letters remaining (with prefix oracle excess & DFA=0.0)
+    # C1 (Col 0): Raw word readout vs letters remaining until word end (with trie oracle)
+    # C2 (Col 1): Paired word readout excess (Acc - trie oracle) vs letters remaining (trie oracle = 0.0)
     for col, (data_dict, paired, ylab, ylim, yticks) in enumerate([
         (m_end_raw, False, "raw word\nchance-corr. acc.", (-0.04, 1.06), [0.0, 0.25, 0.50, 0.75, 1.00]),
-        (m_end_pair, True, "paired word\nAcc − DFA oracle", (-0.75, 1.06), [-0.50, 0.00, 0.50, 1.00]),
+        (m_end_pair, True, "paired word\nAcc − trie oracle", (-1.06, 0.12), [-1.00, -0.75, -0.50, -0.25, 0.00]),
     ]):
         axC = fig.add_subplot(gs_C[0, col])
         if paired:
-            axC.axhline(0.0, color=COL_ORAC, ls="--", lw=1.4, alpha=0.90, zorder=2)
-            oracle_specs = [("pref", COL_PREF, "-.", 1.8)]
+            axC.axhline(0.0, color=COL_PREF, ls="-.", lw=1.6, alpha=0.90, zorder=2)
+            oracle_specs = []
         else:
-            oracle_specs = [("pref", COL_PREF, "-.", 1.8), ("orac", COL_ORAC, "--", 1.7)]
+            oracle_specs = [("pref", COL_PREF, "-.", 1.8)]
 
         for key, col_c, ls, lw in oracle_specs:
             arr = np.asarray(data_dict[key], dtype=float)
@@ -503,14 +542,13 @@ def main():
         Line2D([0], [0], color=COL_FULL, lw=2.2, marker="o", markersize=5.6, label="full hidden state (100 units)"),
         Line2D([0], [0], color=COL_PCA10, lw=2.2, marker="D", markersize=5.2, label="top 10 PCs"),
         Line2D([0], [0], color=COL_PCA5, lw=2.2, marker="s", markersize=5.4, label="top 5 PCs"),
-        Line2D([0], [0], color=COL_PREF, lw=1.8, ls="-.", label="prefix oracle (causal ceiling)"),
-        Line2D([0], [0], color=COL_ORAC, lw=1.6, ls="--", label="DFA-state oracle"),
+        Line2D([0], [0], color=COL_PREF, lw=1.8, ls="-.", label="trie oracle (causal ceiling)"),
     ]
     fig.legend(
         handles=c_handles,
         loc="lower center",
         bbox_to_anchor=(0.49, 0.008),
-        ncol=5,
+        ncol=4,
         frameon=False,
         fontsize=9.2,
         handlelength=2.0,

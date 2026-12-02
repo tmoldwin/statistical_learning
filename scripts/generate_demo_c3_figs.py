@@ -28,6 +28,8 @@ FIG_MAIN = REPO / "paper" / "figures" / "main"
 sys.path.insert(0, str(REPO))
 
 from vocab_diagrams import build_minimized_vocabulary_automaton
+sys.path.insert(0, str(REPO / "scripts"))
+from trie_oracle import sample_labels, empirical_oracle_cc
 from unit_selectivity import peak_selectivity_index
 
 WORDS = ["ate", "cat", "hat", "plate", "plum", "slate", "slum"]
@@ -583,7 +585,7 @@ def build_fig3(npz, summary):
             ("char", "current char"), ("dfa", "DFA state"), ("position", "position from beginning"),
             ("position_from_end", "position from end"), ("word", "word identity"), ("prefix", "prefix (trie state)"),
         ]
-    ] + [Line2D([0], [0], color="#666666", lw=1.2, ls="--", label="DFA-state oracle")]
+    ] + [Line2D([0], [0], color="#666666", lw=1.2, ls="--", label="trie oracle")]
     fig.legend(handles=leg_handles, loc="center", bbox_to_anchor=(0.52, 0.326),
                ncol=7, frameon=False, fontsize=8.8, handlelength=1.6, columnspacing=1.1)
 
@@ -592,6 +594,11 @@ def build_fig3(npz, summary):
     gsB = gridspec.GridSpec(1, 3, left=0.065, right=0.980, top=0.295, bottom=0.062, wspace=0.26)
     s1 = summary["1"]
     dec1 = s1["decoding"]
+    # Trie (prefix) oracle on the decoders' own sample (train_demo_c3.evaluate_seed_metrics:
+    # rng seed 42, burn 200, first 600 of 2000 steps). Equals 1 for char/DFA/position/prefix.
+    _lab = sample_labels(list(WORDS), n_steps=2000, burn=200, seed=42, dfa_obj=dfa)
+    _lab = {f: v[:600] for f, v in _lab.items()}
+    trie_oc = {f: empirical_oracle_cc(_lab["prefix"], _lab[f]) for f in _lab}
 
     hs_t = hs_all[:600]
     u_t = hs_t / (np.linalg.norm(hs_t, axis=1, keepdims=True) + 1e-12)
@@ -648,8 +655,8 @@ def build_fig3(npz, summary):
     ]):
         ax = fig.add_subplot(gsB[0, col + 1])
         for f in DEC_FEATURES:
-            if f != "dfa" and f in dec1:
-                ax.axhline(dec1[f]["dfa_oracle_cc"], color=DEC_COLORS[f], ls="--", lw=1.1, alpha=0.75, zorder=2)
+            if f in dec1 and trie_oc[f] < 0.999:
+                ax.axhline(trie_oc[f], color=DEC_COLORS[f], ls="--", lw=1.1, alpha=0.75, zorder=2)
         for f in DEC_FEATURES:
             if f not in dec1:
                 continue

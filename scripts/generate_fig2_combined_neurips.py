@@ -40,6 +40,40 @@ from trie_oracle import empirical_oracle_cc, sample_labels  # noqa: E402
 OUT_FIG = REPO / "paper" / "figures" / "demo" / "fig02_combined_7word_neurips.jpg"
 
 
+def repel_from_markers(lbl, anchors, texts, char_w=0.044, box_h=0.12, margin=0.035, n_iter=400):
+    """Push label boxes (normalized axes coords) off every marker and off each other."""
+    lbl = lbl.copy()
+    w = np.array([max(2, len(t)) * char_w + 0.03 for t in texts])
+    for _ in range(n_iter):
+        moved = False
+        for i in range(len(lbl)):
+            for a in anchors:
+                dx, dy = lbl[i, 0] - a[0], lbl[i, 1] - a[1]
+                ox, oy = 0.5 * w[i] + margin - abs(dx), 0.5 * box_h + margin - abs(dy)
+                if ox > 0 and oy > 0:
+                    if oy <= ox:
+                        lbl[i, 1] += (oy + 1e-3) * (1 if dy >= 0 else -1)
+                    else:
+                        lbl[i, 0] += (ox + 1e-3) * (1 if dx >= 0 else -1)
+                    moved = True
+            for j in range(len(lbl)):
+                if j == i:
+                    continue
+                dx, dy = lbl[i, 0] - lbl[j, 0], lbl[i, 1] - lbl[j, 1]
+                ox = 0.5 * (w[i] + w[j]) + 0.01 - abs(dx)
+                oy = box_h + 0.01 - abs(dy)
+                if ox > 0 and oy > 0:
+                    if oy <= ox:
+                        lbl[i, 1] += 0.5 * (oy + 1e-3) * (1 if dy >= 0 else -1)
+                    else:
+                        lbl[i, 0] += 0.5 * (ox + 1e-3) * (1 if dx >= 0 else -1)
+                    moved = True
+        lbl = np.clip(lbl, 0.06, 0.94)
+        if not moved:
+            break
+    return lbl
+
+
 def main() -> None:
     D = g23.compute_shared_data()
     npz, dfa = D["npz"], D["dfa"]
@@ -141,6 +175,7 @@ def main() -> None:
     anchors_norm = np.column_stack([(pts[:, 0] - xlim[0]) / (xlim[1] - xlim[0]),
                                     (pts[:, 1] - ylim[0]) / (ylim[1] - ylim[0])])
     lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.040, box_h=0.108, n_iters=900)
+    lbl_norm = repel_from_markers(lbl_norm, anchors_norm, uniq_p)
     lbl_xy = np.column_stack([xlim[0] + lbl_norm[:, 0] * (xlim[1] - xlim[0]),
                               ylim[0] + lbl_norm[:, 1] * (ylim[1] - ylim[0])])
     word_set = set(g23.g3.WORDS)
@@ -192,7 +227,7 @@ def main() -> None:
     spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
     sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
     # Place inset cleanly in empty bottom-right quadrant below all arrows (zero overlap)
-    ax_in = axD.inset_axes([0.70, 0.05, 0.27, 0.23])
+    ax_in = axD.inset_axes([0.74, 0.10, 0.23, 0.19])
     ax_in.set_facecolor("white")
     ax_in.patch.set_alpha(0.98)
     ax_in.set_zorder(10)
@@ -206,9 +241,9 @@ def main() -> None:
     axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.8)
     axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.8)
     axD.tick_params(labelsize=9.8)
-    axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 1.4, ylim[1] + 0.6); axD.grid(True, linestyle=":", alpha=0.28)
+    axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 2.6, ylim[1] + 2.2); axD.grid(True, linestyle=":", alpha=0.28)
     axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.0, label=w) for w in g23.g3.WORDS],
-               loc="upper left", ncol=2, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=7.8,
+               loc="upper center", ncol=4, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=7.8,
                handlelength=1.2, columnspacing=0.8, borderpad=0.35)
     axD.text(-0.18, 1.07, "D", transform=axD.transAxes, fontsize=16, fontweight="bold")
 
@@ -247,7 +282,7 @@ def main() -> None:
     axE.set_xticks([0, 1]); axE.set_xticklabels([b[0] for b in bars], fontsize=10.4)
     axE.set_ylabel("Cosine similarity", fontsize=10.8)
     axE.tick_params(axis="y", labelsize=9.8)
-    axE.set_ylim(-0.24, 1.14); axE.grid(True, axis="y", alpha=0.22)
+    axE.set_ylim(-0.32, 1.14); axE.grid(True, axis="y", alpha=0.22)
     axE.set_title("Single-timestep population alignment", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.95, edgecolor="#444444", label="within"),
@@ -299,6 +334,8 @@ def main() -> None:
     ], loc="lower right", ncol=2, frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4, columnspacing=0.9)
     axF.text(-0.18, 1.07, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
 
+    from fig_overlap_check import report_overlaps
+    report_overlaps(fig, ignore=("//",))
     fig.savefig(OUT_FIG, dpi=220, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     plt.close(fig)
     print(f"Saved {OUT_FIG}")

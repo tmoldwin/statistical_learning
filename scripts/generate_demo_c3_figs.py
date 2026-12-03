@@ -211,11 +211,14 @@ def build_fig1c(npz):
     ax2.tick_params(axis="y", labelsize=8.8)
 
     handles = [l_tr, l_val, l_oov, l_tv]
-    leg = ax2.legend(handles, [h.get_label() for h in handles], loc="upper right",
-                     frameon=True, facecolor="white", edgecolor="#CCCCCC", framealpha=0.95, fontsize=8.2, handlelength=2.2)
+    # Legend sits in the empty mid-right region (curves are high only early in training)
+    leg = ax2.legend(handles, [h.get_label() for h in handles], loc="center right", bbox_to_anchor=(0.995, 0.64),
+                     frameon=True, facecolor="white", edgecolor="#CCCCCC", framealpha=0.95, fontsize=7.6, handlelength=2.0)
     leg.legend_handles[0].set_alpha(0.75)
     leg.legend_handles[0].set_linewidth(1.5)
 
+    from fig_overlap_check import report_overlaps
+    report_overlaps(fig)
     ax_txt = fig.add_axes([0.11, 0.04, 0.84, 0.33])
     ax_txt.axis("off")
     ax_txt.text(0.0, 0.98, "Generation before vs after learning", fontsize=11.0, fontweight="bold", va="top", color="#111")

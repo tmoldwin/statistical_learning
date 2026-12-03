@@ -373,8 +373,8 @@ def plot_100x100_phase_diagram(data: dict) -> None:
 
     G_iters = grid(lambda r, o: np.log10(r["iters_to_solve"]) if r.get("iters_to_solve") else float("nan"))
     G_k1dec = grid(lambda r, o: r["k1_decay"])
+    G_k1in = grid(lambda r, o: np.clip(r["k1_in"], 0.0, 1.0))
     G_k1out = grid(lambda r, o: np.clip(r["k1_out"], 0.0, 1.0))
-    G_k2dec = grid(lambda r, o: r["k2_decay"])
     G_trie = grid(lambda r, o: np.clip(r["trie_acc"], 0.0, 1.0))
     G_pr = grid(lambda r, o: r["pr"])
 
@@ -391,10 +391,10 @@ def plot_100x100_phase_diagram(data: dict) -> None:
     panels = [
         (axs[0, 0], "A", "Iterations to solve (log₁₀, ≤3% err)", G_iters, cmap_iters, 2.7, 4.4, "#FF3B30"),
         (axs[0, 1], "B", "1-back decay (peak − final)", G_k1dec, "magma", 0.0, 0.25, "#FF3B30"),
-        (axs[0, 2], "C", "2-back decay (peak − final)", G_k2dec, "magma", 0.0, 0.28, "#FF3B30"),
-        (axs[1, 0], "D", "Prev-word 1-back decoding", G_k1out, "YlGnBu", 0.0, 1.0, "#FF3B30"),
-        (axs[1, 1], "E", "Trie state decoding", G_trie, "PuRd", 0.0, 1.0, "#111111"),
-        (axs[1, 2], "F", "Effective dimensionality (PR)", G_pr, "cividis", 1.5, 22.0, "#FF3B30"),
+        (axs[0, 2], "C", "Effective dimensionality (PR)", G_pr, "cividis", 1.5, 22.0, "#FF3B30"),
+        (axs[1, 0], "D", "Same-word 1-back decoding", G_k1in, "YlGnBu", 0.0, 1.0, "#FF3B30"),
+        (axs[1, 1], "E", "Prev-word 1-back decoding", G_k1out, "YlGnBu", 0.0, 1.0, "#FF3B30"),
+        (axs[1, 2], "F", "Trie state decoding", G_trie, "PuRd", 0.0, 1.0, "#111111"),
     ]
 
     diag = np.linspace(dfas[0], dfas[-1], 200)

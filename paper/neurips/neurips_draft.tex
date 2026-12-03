@@ -104,7 +104,7 @@ On the 7-word lexicon, next-character prediction rapidly solves the unsegmented 
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.76\linewidth]{../figures/demo/fig01_dfa_rnn_seq_neurips.jpg}
+  \includegraphics[width=\linewidth]{../figures/demo/fig01_dfa_rnn_seq_neurips.jpg}
   \caption{\textbf{Reference automata, setup, acquisition, and live predictions on the 7-word lexicon} (\texttt{ate, cat, hat, plate, plum, slate, slum}). \textbf{A:} Prefix tree (23 prefixes, left) vs.\ color-matched minimal DFA (9 states, right). \textbf{B:} Elman RNN and BPTT setup. \textbf{C:} Cross-entropy, word error, and total-variation distance over training ($H=50$, seed 1) with pre- vs.\ post-training samples. \textbf{D:} Live hidden activations (top) aligned above next-character output probabilities (bottom; red dots = true next letter; character colors = minimal DFA state from \textbf{A}).}
   \label{fig:setup}
 \end{figure}
@@ -115,7 +115,7 @@ The prefix correlation matrix and population geometry (Figure~\ref{fig:diag}B--F
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.80\linewidth]{../figures/demo/fig02_combined_7word_neurips.jpg}
+  \includegraphics[width=\linewidth]{../figures/demo/fig02_combined_7word_neurips.jpg}
   \caption{\textbf{Prefix activations, population geometry, and linear decoding on the 7-word lexicon} ($H=50$, seed 1). \textbf{A:} Prefix-averaged hidden activations (top) and next-letter probabilities (bottom) across all 23 prefixes (colored by minimal DFA state). \textbf{B:} Pairwise Pearson correlation matrix across the same 23 prefixes. \textbf{C:} 2D PCA of averaged prefix states. \textbf{D:} 160-step closed-loop rollout in the same PCA plane (dark teal = boundary hub; inset = full-space trajectory cosine). \textbf{E:} Pairwise cosine alignment for exact prefix repeats vs.\ distinct prefixes sharing a minimal DFA state. \textbf{F:} Chance-corrected linear decoding of minimal DFA (blue) and trie (indigo) from top-$k$ PCs (solid) and random $k$-unit subsets (dashed; dotted = $0.40$ DFA-only baseline).}
   \label{fig:diag}
 \end{figure}
@@ -126,7 +126,7 @@ Across 50 random mixed-length English vocabularies (4 to 49 minimal DFA states, 
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.96\linewidth]{../figures/compare/fig_mixed_scaling_and_geom_v9.jpg}
+  \includegraphics[width=\linewidth]{../figures/compare/fig_mixed_scaling_and_geom_v9.jpg}
   \caption{\textbf{Scaling across 50 mixed-length English vocabularies} ($H=100$, seed 1). \textbf{A:} $\log_{10}$ steps to $\le 3\%$ word error vs.\ minimal DFA size ($R^2 = 0.95$). \textbf{B--C:} Validation cross-entropy and word-error curves. \textbf{D:} Closed-loop PCA spectra. \textbf{E:} 100-step hidden-unit rasters (4 to 49 DFA states). \textbf{F:} Within-DFA, between-DFA, and $\Delta\cos$ cosine geometry with linear fits. \textbf{G:} Mean unit correlation $\langle|r|\rangle$ vs.\ DFA size (linear fit, $R^2 = 0.80$).}
   \label{fig:mixed50}
 \end{figure}
@@ -139,7 +139,7 @@ Training speed, unlike dimensionality, slows substantially along \emph{both} arm
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.94\linewidth]{../figures/compare/fig_dfa_vs_trie_cross_h100.jpg}
+  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_vs_trie_cross_h100.jpg}
   \caption{\textbf{Controlled 5-vocabulary real-English cross} ($H=100$, mean $\pm$ s.e.m., 5 seeds). \textbf{Top:} Varying minimal DFA (13, 25, 49) at fixed trie size (60; 12 words). \textbf{Bottom:} Varying trie size (30, 60, 120; 6--27 words) at fixed minimal DFA (25). \textbf{A:} Word accuracy over training (dashed = 97\%). \textbf{B:} Participation ratio ($\PR$) over training. \textbf{C:} Final cumulative PCA spectra (dashed = 90\%; legend shows mean $\PR$ and $\langle|r|\rangle$). \textbf{D:} Top-$k$ PC linear decoding of minimal DFA (solid) vs.\ trie (dashed).}
   \label{fig:cross}
 \end{figure}
@@ -152,7 +152,7 @@ The same sweep shows that words live as trajectories rather than single-step clu
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.90\linewidth]{../figures/compare/fig06_capacity_forgetting_and_word_readout.jpg}
+  \includegraphics[width=\linewidth]{../figures/compare/fig06_capacity_forgetting_and_word_readout.jpg}
   \caption{\textbf{Hidden-size capacity sweep ($H = 8\text{--}128$) on \texttt{dfa25\_trie60}} (25 DFA states, 60 trie states; 6 seeds, mean $\pm$ s.e.m.). \textbf{A--B:} Decoding of minimal DFA (red), trie (pink), and 1--4 letters back with matching-color DFA baselines (dashed), word accuracy (dashed black), and inverted val CE (dotted orange, right axis) at $H=12$ (\textbf{A}) vs.\ $H=128$ (\textbf{B}). \textbf{C:} Post-peak decay ($\text{peak}-\text{final}$) vs.\ $H$ (dotted: $\mathrm{DFA}=25$). \textbf{D:} Full 5-step trajectory vs.\ single-step trie-induced, direct, and DFA-induced word decoding.}
   \label{fig:hsweep}
 \end{figure}
@@ -163,7 +163,7 @@ To map these transitions across a wide range of automaton sizes without arbitrar
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.90\linewidth]{../figures/compare/fig_dfa_h_capacity_phase.jpg}
+  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_h_capacity_phase.jpg}
   \caption{\textbf{Square $100 \times 100$ linear capacity phase diagram} across 100 artificial prefix-free vocabularies (4 per DFA size 4--100, step 4) and 25 hidden sizes ($H=4\text{--}100$, step 4; 2,500 vanilla SGD runs; dashed = $45^\circ$ $H=\mathrm{DFA}$). \textbf{A:} $\log_{10}$ iterations to solve ($\le 3\%$ word error; grey = unsolved). \textbf{B:} Post-peak 1-back decay ($\text{peak}-\text{final}$). \textbf{C:} Effective dimensionality ($\PR$). \textbf{D--E:} Raw 1-back decoding ($0\text{--}1$) for same-word (\textbf{D}) vs.\ previous-word (\textbf{E}) letters. \textbf{F:} Raw trie decoding ($0\text{--}1$).}
   \label{fig:phase}
 \end{figure}

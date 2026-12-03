@@ -133,21 +133,28 @@ def main() -> None:
             sp.set_visible(False)
         axE.set_xlabel(f"DFA={d['dfa']}   $\\langle |r| \\rangle$={d['unit_corr']:.2f}", fontsize=10.2, labelpad=6)
 
-    # Row 3 (F-G): Minimal DFA cosine geometry + unit decorrelation <|r|>
+    # Row 3 (F-G): Minimal DFA cosine geometry + unit decorrelation <|r|> (all linear fits)
     bot_specs = [
-        ("F", "within-DFA cosine", np.array([d["within_dfa"] for d in records]), "poly2", (0.50, 1.02)),
-        (None, "between-DFA cosine", np.array([d["between_dfa"] for d in records]), "log", (-0.42, 0.12)),
-        (None, "Δ cosine (within − between)", np.array([d["within_dfa"] - d["between_dfa"] for d in records]), "poly2", (0.50, 1.30)),
-        ("G", "mean unit correlation $\\langle |r| \\rangle$", np.array([d["unit_corr"] for d in records]), "log", (0.15, 0.67)),
+        ("F", "within-DFA cosine", np.array([d["within_dfa"] for d in records]), (0.50, 1.02)),
+        (None, "between-DFA cosine", np.array([d["between_dfa"] for d in records]), (-0.42, 0.12)),
+        (None, "Δ cosine (within − between)", np.array([d["within_dfa"] - d["between_dfa"] for d in records]), (0.50, 1.30)),
+        ("G", "mean unit correlation $\\langle |r| \\rangle$", np.array([d["unit_corr"] for d in records]), (0.15, 0.67)),
     ]
-    for col, (lbl, ylab, y, kind, ylim) in enumerate(bot_specs):
+    for col, (lbl, ylab, y, ylim) in enumerate(bot_specs):
         ax = fig.add_subplot(gs_bot[0, col])
         mask = np.isfinite(y)
         color = COL_DFA if col < 3 else "#333333"
-        ax.scatter(dfas[mask], y[mask], s=28, color=color, alpha=0.82, edgecolors="white", linewidths=0.35, zorder=3)
-        xs_f, ys_f, _ = g5.fit_smooth_curve(dfas[mask], y[mask], kind=kind)
-        if xs_f is not None:
-            ax.plot(xs_f, ys_f, color=color, lw=2.2, zorder=4)
+        xm, ym = dfas[mask], y[mask]
+        ax.scatter(xm, ym, s=28, color=color, alpha=0.82, edgecolors="white", linewidths=0.35, zorder=3)
+        p1 = np.polyfit(xm, ym, 1)
+        xg = np.linspace(float(xm.min()), float(xm.max()), 100)
+        yhat = np.polyval(p1, xm)
+        r2_lin = 1.0 - np.sum((ym - yhat) ** 2) / max(np.sum((ym - np.mean(ym)) ** 2), 1e-12)
+        ax.plot(xg, np.polyval(p1, xg), color=color, lw=2.2, zorder=4)
+        ty = 0.08 if col == 1 else 0.88
+        tx = 0.56 if col == 1 else 0.56
+        ax.text(tx, ty, f"$R^2$ = {r2_lin:.2f}", transform=ax.transAxes, fontsize=9.4,
+                bbox=dict(facecolor="white", edgecolor="#DDD", alpha=0.85, boxstyle="round,pad=0.2"))
         if col == 1:
             ax.axhline(0.0, color="#666666", ls=":", lw=1.0)
         ax.set_xlabel("DFA states"); ax.set_ylabel(ylab)

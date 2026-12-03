@@ -219,14 +219,16 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
             runs = [d for d in subH if d["vocab"] == v]
             cs = np.array([np.interp(grid, d["metric_iters"], d["metric_word_acc"], right=d["metric_word_acc"][-1]) for d in runs])
             m, se = cs.mean(0), cs.std(0) / np.sqrt(len(cs))
-            ax0.plot(grid, m, color=col, lw=2.2, label=META[v]["label"])
+            meta_v = META[v]
+            lbl_v = f"DFA {meta_v['dfa']}, Trie {meta_v['trie']} ({meta_v['n_words']}w)"
+            ax0.plot(grid, m, color=col, lw=2.2, label=lbl_v)
             ax0.fill_between(grid, m - se, m + se, color=col, alpha=0.16, lw=0)
         ax0.axhline(0.97, color="#666666", ls="--", lw=0.9)
         ax0.set_xscale("symlog", linthresh=100)
         ax0.set_xticks([0, 100, 1000, 10000])
         ax0.set_xlim(0, tmax); ax0.set_ylim(-0.02, 1.03); ax0.grid(True, alpha=0.22)
         ax0.set_ylabel("word accuracy (free gen.)")
-        ax0.legend(frameon=False, fontsize=8.0, loc="lower right")
+        ax0.legend(frameon=True, facecolor="white", edgecolor="#DDD", fontsize=7.2, loc="upper left")
         ax0.text(-0.32, 0.5, arm_title.replace(" (", "\n("), transform=ax0.transAxes, rotation=90,
                  ha="center", va="center", fontsize=9.2, fontweight="bold")
         if r == 0: ax0.set_title("A. Learning curves", fontweight="bold")
@@ -338,10 +340,13 @@ def plot_summary(res: list[dict]) -> None:
 
 
 if __name__ == "__main__":
-    paths = sorted(ROOT.glob("dfa*_h*/model_seed*.npz"))
-    with ProcessPoolExecutor(max_workers=12) as ex:
-        res = list(ex.map(analyze_one, paths))
-    (ROOT / "analysis.json").write_text(json.dumps(res), encoding="utf-8")
+    if "--plot-only" in sys.argv and (ROOT / "analysis.json").exists():
+        res = json.loads((ROOT / "analysis.json").read_text(encoding="utf-8"))
+    else:
+        paths = sorted(ROOT.glob("dfa*_h*/model_seed*.npz"))
+        with ProcessPoolExecutor(max_workers=12) as ex:
+            res = list(ex.map(analyze_one, paths))
+        (ROOT / "analysis.json").write_text(json.dumps(res), encoding="utf-8")
     plot_main(res, 100)
     plot_main(res, 32)
     plot_summary(res)

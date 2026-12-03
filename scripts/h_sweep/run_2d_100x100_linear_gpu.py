@@ -1,16 +1,17 @@
-"""Comprehensive square 100x100 linear 2D (DFA size x hidden size H) vanilla SGD sweep.
+"""Comprehensive 4-replicate square 100x100 linear 2D (DFA x H) vanilla SGD sweep
+with BOTH 1-back and 2-back probes.
 
 Grid (100% linear, uniform step = 4 on both axes):
   - Minimal DFA states: 4, 8, 12, ..., 100  (25 linear rows)
-    -> 2 distinct prefix-free mixed-length (4-6 char) vocabularies per DFA = 50 vocabs
+    -> 4 distinct artificial prefix-free mixed-length (4-6 char) vocabularies per DFA = 100 vocabs
   - Hidden size H:      4, 8, 12, ..., 100  (25 linear columns)
-  - Total models:       25 x 25 x 2 = 1,250 full vanilla SGD Elman RNNs
+  - Total models:       25 x 25 x 4 = 2,500 full vanilla SGD Elman RNNs
     (lr = 0.01, grad clip [-5, 5], T = 16, 25,000 steps, no dropout, no L2).
 
 Computes in one pass:
   - Iterations to solve (word acc >= 0.97, evaluated every 500 steps; NaN = unsolved)
-  - 2-back decay (peak - final across 12 log-spaced snapshots)
-  - Prev-word 2-back excess over exact minimal-DFA oracle
+  - 1-back decay & 2-back decay (peak - final across 12 log-spaced snapshots)
+  - Prev-word 1-back excess & prev-word 2-back excess over exact minimal-DFA oracles
   - Normalized trie gap recovered (0 = DFA oracle, 1 = full trie)
   - Effective dimensionality (PR)
 """
@@ -39,25 +40,26 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep")]
 
 from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
+from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta  # noqa: E402
 from run_2d_dfa_h_linear_gpu import (  # noqa: E402
     BURN,
     LR,
+    N_PROBE_STEPS,
     T_BPTT,
     compute_word_accuracy,
+    cv_cc_logreg,
     forward_hidden_jit,
     free_generate_gpu,
-    prepare_probe_meta,
-    probe_batch_worker,
     train_chunk_jit,
 )
 
-OUT_ROOT = REPO / "experiments" / "sgd_2d_100x100_linear"
-OUT_JSON = OUT_ROOT / "dfa_h_100x100_2d.json"
+OUT_ROOT = REPO / "experiments" / "sgd_2d_100x100_4rep"
+OUT_JSON = OUT_ROOT / "dfa_h_100x100_4rep.json"
 OUT_FIG = REPO / "paper" / "figures" / "compare" / "fig_dfa_h_capacity_phase.jpg"
 
 DFA_TARGETS = list(range(4, 101, 4))     # 25 linear rows: 4, 8, ..., 100
 H_VALUES = list(range(4, 101, 4))        # 25 linear cols: 4, 8, ..., 100
-N_REPS = 2
+N_REPS = 4                               # 4 distinct artificial vocabs per DFA = 100 vocabs
 TOTAL_STEPS = 25000
 EVAL_EVERY = 500
 TARGET_ACC = 0.97
@@ -67,13 +69,13 @@ ALPHABET = list("abcdefghiklmnoprstuv")  # 20 letters
 
 
 def build_100x100_vocab_bank() -> list[dict]:
-    """Build 2 distinct prefix-free mixed-length (4-6 char) vocabularies per DFA 4..100."""
+    """Build 4 distinct artificial prefix-free mixed-length (4-6 char) vocabs per DFA 4..100."""
     rng = random.Random(2026)
     found: dict[int, list[list[str]]] = {d: [] for d in DFA_TARGETS}
     seen: set[tuple[str, ...]] = set()
 
     # For DFA=4, use 2-word 3-letter rhyming pairs with distinct letters (exact DFA=4)
-    for rep in range(N_REPS):
+    for _ in range(N_REPS):
         while True:
             c1, c2, s1, s2 = rng.sample(ALPHABET, 4)
             w = sorted([c1 + s1 + s2, c2 + s1 + s2])
@@ -86,7 +88,7 @@ def build_100x100_vocab_bank() -> list[dict]:
         attempts = 0
         while len(found[target]) < N_REPS:
             attempts += 1
-            if attempts > 12000:
+            if attempts > 25000:
                 raise RuntimeError(f"Could not find {N_REPS} vocabs for DFA={target}")
             nw = max(2, int(round(target / 3.8)) + rng.randint(-3, 4))
             words: list[str] = []
@@ -120,23 +122,100 @@ def build_100x100_vocab_bank() -> list[dict]:
     return vocabs
 
 
+def prepare_probe_meta_12(vocabs: list[dict]) -> tuple[list[dict], dict[int, dict]]:
+    """Build deterministic held-out probe streams and compute exact DFA oracles for 1-back & 2-back."""
+    meta_list = []
+    oracles = {}
+    # Use slightly longer probe stream (2000 steps) so prev-word 1-back (~20% of steps = ~400 samples) is rock-solid
+    n_steps = max(N_PROBE_STEPS, 2000)
+    for v in vocabs:
+        words = v["words"]
+        chars = v["chars"]
+        c2i = {c: i for i, c in enumerate(chars)}
+        lab, w_id, _, _, _, _ = build_stream_with_word_meta(words, n_steps, BURN, seed=100 + v["vid"])
+        seq_str = lab["char"]
+        seq_idx = np.array([c2i[c] for c in seq_str], dtype=np.int64)
+        L = len(seq_idx) - 1
+        T_idx = np.arange(BURN, L)
+
+        dfa_raw = np.array([str(x) for x in lab["dfa"][BURN:L]])
+        _, y_dfa = np.unique(dfa_raw, return_inverse=True)
+
+        trie_raw = np.array([str(x) for x in lab["prefix"][BURN:L]])
+        _, y_trie = np.unique(trie_raw, return_inverse=True)
+
+        y_k1 = np.array([c2i[seq_str[t - 1]] for t in T_idx], dtype=np.int64)
+        y_k2 = np.array([c2i[seq_str[t - 2]] for t in T_idx], dtype=np.int64)
+        m_same1 = (w_id[T_idx] == w_id[T_idx - 1])
+        m_same2 = (w_id[T_idx] == w_id[T_idx - 2])
+
+        n_q = int(y_dfa.max()) + 1
+        Xd = np.eye(n_q, dtype=np.float32)[y_dfa]
+        oracles[v["vid"]] = {
+            "trie_oracle": cv_cc_logreg(Xd, y_trie),
+            "k1_oracle": cv_cc_logreg(Xd, y_k1),
+            "k1_out_oracle": cv_cc_logreg(Xd[~m_same1], y_k1[~m_same1]),
+            "k2_oracle": cv_cc_logreg(Xd, y_k2),
+            "k2_out_oracle": cv_cc_logreg(Xd[~m_same2], y_k2[~m_same2]),
+        }
+        meta_list.append({
+            "seq_idx": seq_idx,
+            "y_dfa": y_dfa,
+            "y_trie": y_trie,
+            "y_k1": y_k1,
+            "y_k2": y_k2,
+            "m_same1": m_same1,
+            "m_same2": m_same2,
+            "c2i": c2i,
+            "i2c": chars,
+        })
+    return meta_list, oracles
+
+
+def probe_worker_12(args):
+    kind, X, y = args
+    if kind == "k12_snap":
+        y_k1, y_k2 = y
+        return cv_cc_logreg(X, y_k1), cv_cc_logreg(X, y_k2)
+    elif kind == "final_12":
+        y_dfa, y_trie, y_k1, m_same1, y_k2, m_same2 = y
+        dfa_acc = cv_cc_logreg(X, y_dfa)
+        trie_acc = cv_cc_logreg(X, y_trie)
+        k1_all = cv_cc_logreg(X, y_k1)
+        k1_out = cv_cc_logreg(X[~m_same1], y_k1[~m_same1])
+        k2_all = cv_cc_logreg(X, y_k2)
+        k2_out = cv_cc_logreg(X[~m_same2], y_k2[~m_same2])
+        Xc = X - X.mean(axis=0, keepdims=True)
+        cov = (Xc.T @ Xc) / max(len(Xc) - 1, 1)
+        ev = np.clip(np.linalg.eigvalsh(cov)[::-1], 0.0, None)
+        s = float(ev.sum())
+        if s > 1e-12:
+            pr = float((s * s) / float(np.sum(ev * ev)))
+            d90 = int(np.searchsorted(np.cumsum(ev) / s, 0.90) + 1)
+        else:
+            pr, d90 = 0.0, 0
+        return dfa_acc, trie_acc, k1_all, k1_out, k2_all, k2_out, pr, d90
+    raise ValueError(kind)
+
+
 def run_bucket(
     bucket_hs: list[int],
-    vocabs: list[dict],
+    bucket_vocabs: list[dict],
     meta_list: list[dict],
     oracles: dict[int, dict],
     device: torch.device,
     pool: ProcessPoolExecutor,
+    tag: str,
 ) -> list[dict]:
     H_pad = max(bucket_hs)
-    V_pad = max(len(v["chars"]) for v in vocabs)
-    jobs = [(v, H) for v in vocabs for H in bucket_hs]
+    V_pad = max(len(v["chars"]) for v in bucket_vocabs)
+    jobs = [(v, H) for v in bucket_vocabs for H in bucket_hs]
     B = len(jobs)
     t0 = time.perf_counter()
 
     stream_len = TOTAL_STEPS * T_BPTT + 1
     streams_np = np.zeros((B, stream_len), dtype=np.int64)
-    probe_max_len = max(len(m["seq_idx"]) for m in meta_list)
+    probe_max_len = max(len(meta_list[v["vid"]]["seq_idx"]) for v in bucket_vocabs)
     probe_np = np.zeros((B, probe_max_len), dtype=np.int64)
     h_mask_np = np.zeros((B, H_pad), dtype=np.float32)
     v_mask_np = np.full((B, V_pad), -1e9, dtype=np.float32)
@@ -144,7 +223,7 @@ def run_bucket(
     for b, (v, H) in enumerate(jobs):
         vid = v["vid"]
         c2i = meta_list[vid]["c2i"]
-        rng_s = np.random.default_rng(20000 + vid * 1000 + H)
+        rng_s = np.random.default_rng(30000 + vid * 1000 + H)
         words_v = v["words"]
         min_len = min(len(w) for w in words_v)
         n_draw = (stream_len // max(min_len, 1)) + 32
@@ -155,7 +234,7 @@ def run_bucket(
         h_mask_np[b, :H] = 1.0
         v_mask_np[b, : len(v["chars"])] = 0.0
 
-    gen = torch.Generator(device="cpu").manual_seed(42 + H_pad)
+    gen = torch.Generator(device="cpu").manual_seed(100 + H_pad + bucket_vocabs[0]["rep"] * 17)
     Wxh_cpu = torch.randn((B, H_pad, V_pad), generator=gen) * 0.01
     Whh_cpu = torch.randn((B, H_pad, H_pad), generator=gen) * 0.01
     Why_cpu = torch.randn((B, V_pad, H_pad), generator=gen) * 0.01
@@ -165,11 +244,11 @@ def run_bucket(
         Whh_cpu[b, H:, :] = 0.0; Whh_cpu[b, :, H:] = 0.0
         Why_cpu[b, V_b:, :] = 0.0; Why_cpu[b, :, H:] = 0.0
 
-    # Union of snapshot steps and eval steps
     snap_set = {s: i for i, s in enumerate(SNAP_STEPS)}
     eval_set = set(range(EVAL_EVERY, TOTAL_STEPS + 1, EVAL_EVERY))
     milestones = sorted(set(SNAP_STEPS) | eval_set)
 
+    k1_snaps = np.zeros((B, len(SNAP_STEPS)), dtype=np.float32)
     k2_snaps = np.zeros((B, len(SNAP_STEPS)), dtype=np.float32)
     solved_at = np.full(B, np.nan, dtype=np.float32)
     seed_x = torch.tensor([meta_list[v["vid"]]["c2i"][v["words"][0][0]] for v, _ in jobs],
@@ -209,28 +288,38 @@ def run_bucket(
                 H_probe, val_ce = forward_hidden_jit(Wxh, Whh, Why, bh, by, h_mask, v_mask, probe_seq, BURN)
                 H_probe_np = H_probe.cpu().numpy()
                 if si < len(SNAP_STEPS) - 1:
-                    tasks = [("single", H_probe_np[b, : len(meta_list[v["vid"]]["y_k2"]), :H], meta_list[v["vid"]]["y_k2"])
-                             for b, (v, H) in enumerate(jobs)]
-                    k2_snaps[:, si] = list(pool.map(probe_batch_worker, tasks, chunksize=16))
+                    tasks = [
+                        ("k12_snap", H_probe_np[b, : len(meta_list[v["vid"]]["y_k2"]), :H],
+                         (meta_list[v["vid"]]["y_k1"], meta_list[v["vid"]]["y_k2"]))
+                        for b, (v, H) in enumerate(jobs)
+                    ]
+                    res_s = list(pool.map(probe_worker_12, tasks, chunksize=16))
+                    for b, (v1, v2) in enumerate(res_s):
+                        k1_snaps[b, si] = v1
+                        k2_snaps[b, si] = v2
                 else:
                     final_ce = val_ce.cpu().numpy()
                     tasks = [
-                        ("final_bundle", H_probe_np[b, : len(meta_list[v["vid"]]["y_k2"]), :H],
+                        ("final_12", H_probe_np[b, : len(meta_list[v["vid"]]["y_k2"]), :H],
                          (meta_list[v["vid"]]["y_dfa"], meta_list[v["vid"]]["y_trie"],
+                          meta_list[v["vid"]]["y_k1"], meta_list[v["vid"]]["m_same1"],
                           meta_list[v["vid"]]["y_k2"], meta_list[v["vid"]]["m_same2"]))
                         for b, (v, H) in enumerate(jobs)
                     ]
-                    final_results = list(pool.map(probe_batch_worker, tasks, chunksize=16))
+                    final_results = list(pool.map(probe_worker_12, tasks, chunksize=16))
                     for b, res in enumerate(final_results):
-                        k2_snaps[b, si] = res[2]
+                        k1_snaps[b, si] = res[2]
+                        k2_snaps[b, si] = res[4]
                 n_sol = int(np.sum(~np.isnan(solved_at)))
-                print(f"  [H={bucket_hs[0]}..{bucket_hs[-1]}, B={B}] step {step:5d}/{TOTAL_STEPS} solved={n_sol}/{B} ({time.perf_counter()-t0:.1f}s)", flush=True)
+                print(f"  [{tag}, B={B}] step {step:5d}/{TOTAL_STEPS} solved={n_sol}/{B} ({time.perf_counter()-t0:.1f}s)", flush=True)
 
     rows = []
     for b, (v, H) in enumerate(jobs):
         vid = v["vid"]
         o = oracles[vid]
-        dfa_acc, trie_acc, k2_all, k2_out, k2_in, pr, d90 = final_results[b]
+        dfa_acc, trie_acc, k1_all, k1_out, k2_all, k2_out, pr, d90 = final_results[b]
+        k1_peak = float(np.nanmax(k1_snaps[b]))
+        k1_final = float(k1_snaps[b, -1])
         k2_peak = float(np.nanmax(k2_snaps[b]))
         k2_final = float(k2_snaps[b, -1])
         rows.append({
@@ -245,6 +334,11 @@ def run_bucket(
             "dfa_acc": float(dfa_acc),
             "trie_acc": float(trie_acc),
             "trie_excess": float(max(0.0, trie_acc - o["trie_oracle"])),
+            "k1_peak": k1_peak,
+            "k1_final": k1_final,
+            "k1_decay": float(max(0.0, k1_peak - k1_final)),
+            "k1_out": float(k1_out),
+            "k1_out_excess": float(max(0.0, k1_out - o["k1_out_oracle"])),
             "k2_peak": k2_peak,
             "k2_final": k2_final,
             "k2_decay": float(max(0.0, k2_peak - k2_final)),
@@ -265,29 +359,28 @@ def plot_100x100_phase_diagram(data: dict) -> None:
     h_idx = {h: j for j, h in enumerate(hs)}
 
     def grid(fn) -> np.ndarray:
-        acc = np.zeros((len(dfas), len(hs)), dtype=float)
-        cnt = np.zeros((len(dfas), len(hs)), dtype=float)
+        vals: list[list[list[float]]] = [[[] for _ in hs] for _ in dfas]
         for r in runs:
             v = fn(r, oracles[r["vid"]])
             if v is not None and not np.isnan(v):
-                acc[dfa_idx[r["dfa_n"]], h_idx[r["H"]]] += v
-                cnt[dfa_idx[r["dfa_n"]], h_idx[r["H"]]] += 1.0
-        return np.where(cnt > 0, acc / np.maximum(cnt, 1.0), np.nan)
+                vals[dfa_idx[r["dfa_n"]]][h_idx[r["H"]]].append(float(v))
+        G = np.full((len(dfas), len(hs)), np.nan, dtype=float)
+        for i in range(len(dfas)):
+            for j in range(len(hs)):
+                if vals[i][j]:
+                    G[i, j] = float(np.mean(vals[i][j]))
+        return G
 
     G_iters = grid(lambda r, o: np.log10(r["iters_to_solve"]) if r.get("iters_to_solve") else float("nan"))
-    G_dec = grid(lambda r, o: r["k2_decay"])
+    G_k1dec = grid(lambda r, o: r["k1_decay"])
+    G_k1ex = grid(lambda r, o: r["k1_out_excess"])
+    G_k2dec = grid(lambda r, o: r["k2_decay"])
     G_k2ex = grid(lambda r, o: r["k2_out_excess"])
     G_tri_norm = grid(lambda r, o: np.clip((r["trie_acc"] - o["trie_oracle"]) / max(1.0 - o["trie_oracle"], 0.05), 0.0, 1.0))
     G_pr = grid(lambda r, o: r["pr"])
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9.8})
-    fig = plt.figure(figsize=(13.6, 8.6), facecolor="white")
-    gs = fig.add_gridspec(2, 6, hspace=0.34, wspace=0.55)
-    axA = fig.add_subplot(gs[0, 0:2])
-    axB = fig.add_subplot(gs[0, 2:4])
-    axC = fig.add_subplot(gs[0, 4:6])
-    axD = fig.add_subplot(gs[1, 1:3])
-    axE = fig.add_subplot(gs[1, 3:5])
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9.6})
+    fig, axs = plt.subplots(2, 3, figsize=(13.8, 8.6), facecolor="white")
 
     dh = hs[1] - hs[0]
     dd = dfas[1] - dfas[0]
@@ -297,11 +390,12 @@ def plot_100x100_phase_diagram(data: dict) -> None:
     cmap_iters.set_bad("#DCDCDC")
 
     panels = [
-        (axA, "A", "Iterations to solve (log₁₀, ≤3% err)", G_iters, cmap_iters, 2.7, 4.4, "#FF3B30"),
-        (axB, "B", "2-back decay (peak − final)", G_dec, "magma", 0.0, 0.28, "#FF3B30"),
-        (axC, "C", "Prev-word 2-back (excess over DFA)", G_k2ex, "YlGnBu", 0.0, 0.80, "#FF3B30"),
-        (axD, "D", "Trie gap recovered (0 = DFA, 1 = trie)", G_tri_norm, "PuRd", 0.0, 1.0, "#111111"),
-        (axE, "E", "Effective dimensionality (PR)", G_pr, "cividis", 1.5, 22.0, "#FF3B30"),
+        (axs[0, 0], "A", "Iterations to solve (log₁₀, ≤3% err)", G_iters, cmap_iters, 2.7, 4.4, "#FF3B30"),
+        (axs[0, 1], "B", "1-back decay (peak − final)", G_k1dec, "magma", 0.0, 0.25, "#FF3B30"),
+        (axs[0, 2], "C", "2-back decay (peak − final)", G_k2dec, "magma", 0.0, 0.28, "#FF3B30"),
+        (axs[1, 0], "D", "Prev-word 1-back (excess over DFA)", G_k1ex, "YlGnBu", 0.0, 0.85, "#FF3B30"),
+        (axs[1, 1], "E", "Trie gap recovered (0 = DFA, 1 = trie)", G_tri_norm, "PuRd", 0.0, 1.0, "#111111"),
+        (axs[1, 2], "F", "Effective dimensionality (PR)", G_pr, "cividis", 1.5, 22.0, "#FF3B30"),
     ]
 
     diag = np.linspace(dfas[0], dfas[-1], 200)
@@ -309,7 +403,6 @@ def plot_100x100_phase_diagram(data: dict) -> None:
     for idx, (ax, lbl, title, G, cmap, vmin, vmax, line_col) in enumerate(panels):
         im = ax.imshow(G, origin="lower", aspect="equal", extent=extent,
                        cmap=cmap, vmin=vmin, vmax=vmax, interpolation="nearest")
-
         ax.plot(diag, diag, color=line_col, ls="--", lw=2.1, alpha=0.92)
         if idx == 0:
             ax.text(60, 51, "H = DFA", color="#FF3B30", fontsize=8.8, fontweight="bold",
@@ -324,17 +417,17 @@ def plot_100x100_phase_diagram(data: dict) -> None:
         ax.set_yticks([20, 40, 60, 80, 100])
         ax.set_xlabel("hidden size H", fontsize=9.8)
         ax.set_ylabel("minimal DFA states", fontsize=9.8)
-        ax.set_title(title, fontsize=10.1, fontweight="bold", pad=6)
+        ax.set_title(title, fontsize=10.0, fontweight="bold", pad=6)
         ax.text(-0.16, 1.05, lbl, transform=ax.transAxes, fontsize=14.2, fontweight="bold")
         cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
-        cb.ax.tick_params(labelsize=8.3)
+        cb.ax.tick_params(labelsize=8.2)
 
     fig.suptitle(
         "Square 100×100 linear 2D capacity phase diagram: minimal DFA (4–100) × hidden size H (4–100)\n"
-        "(50 artificial prefix-free mixed-length vocabularies, 1,250 vanilla SGD runs; dashed = 45° H = DFA)",
-        fontsize=10.8, fontweight="bold", y=0.985,
+        "(100 artificial prefix-free vocabularies, 4 replicates/cell = 2,500 vanilla SGD runs; dashed = 45° H = DFA)",
+        fontsize=10.6, fontweight="bold", y=0.995,
     )
-    fig.subplots_adjust(top=0.89, bottom=0.07, left=0.06, right=0.96)
+    fig.tight_layout(rect=[0, 0, 1, 0.955], h_pad=1.5, w_pad=1.4)
     OUT_FIG.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_FIG, dpi=220, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     plt.close(fig)
@@ -357,28 +450,34 @@ def main() -> None:
 
     t0 = time.perf_counter()
     vocabs = build_100x100_vocab_bank()
-    print(f"Built {len(vocabs)} prefix-free mixed-length vocabs across DFA {DFA_TARGETS[0]}..{DFA_TARGETS[-1]}", flush=True)
-    meta_list, oracles = prepare_probe_meta(vocabs)
-    print(f"Computed exact DFA oracles for all {len(vocabs)} vocabs ({time.perf_counter() - t0:.1f}s)", flush=True)
+    print(f"Built {len(vocabs)} artificial prefix-free vocabs across DFA {DFA_TARGETS[0]}..{DFA_TARGETS[-1]} ({N_REPS}/DFA)", flush=True)
+    meta_list, oracles = prepare_probe_meta_12(vocabs)
+    print(f"Computed exact 1-back & 2-back DFA oracles for all {len(vocabs)} vocabs ({time.perf_counter() - t0:.1f}s)", flush=True)
 
-    buckets = [
-        [h for h in H_VALUES if h <= 52],   # 13 Hs x 50 = 650 models (H_pad = 52)
-        [h for h in H_VALUES if h > 52],    # 12 Hs x 50 = 600 models (H_pad = 100)
+    h_buckets = [
+        [h for h in H_VALUES if h <= 52],   # 13 Hs
+        [h for h in H_VALUES if h > 52],    # 12 Hs
     ]
+    rep_groups = [[0, 1], [2, 3]]
 
     all_runs = []
     n_workers = min(20, max(4, (os.cpu_count() or 8) - 4))
     with ProcessPoolExecutor(max_workers=n_workers) as pool:
-        for bi, b_hs in enumerate(buckets):
-            ckp = OUT_ROOT / f"bucket_{bi}.json"
-            if ckp.exists():
-                b_rows = json.loads(ckp.read_text(encoding="utf-8"))
-                print(f"Loaded cached bucket {bi} ({len(b_rows)} runs)", flush=True)
-            else:
-                print(f"Running bucket {bi + 1}/{len(buckets)}: H={b_hs[0]}..{b_hs[-1]} ({len(b_hs) * len(vocabs)} models)...", flush=True)
-                b_rows = run_bucket(b_hs, vocabs, meta_list, oracles, device, pool)
-                ckp.write_text(json.dumps(b_rows), encoding="utf-8")
-            all_runs.extend(b_rows)
+        bi = 0
+        for rg in rep_groups:
+            v_sub = [v for v in vocabs if v["rep"] in rg]
+            for h_sub in h_buckets:
+                ckp = OUT_ROOT / f"bucket_{bi}.json"
+                tag = f"reps={rg[0]}-{rg[-1]} H={h_sub[0]}..{h_sub[-1]}"
+                if ckp.exists():
+                    b_rows = json.loads(ckp.read_text(encoding="utf-8"))
+                    print(f"Loaded cached bucket {bi} ({tag}, {len(b_rows)} runs)", flush=True)
+                else:
+                    print(f"Running bucket {bi + 1}/4 ({tag}, {len(h_sub) * len(v_sub)} models)...", flush=True)
+                    b_rows = run_bucket(h_sub, v_sub, meta_list, oracles, device, pool, tag)
+                    ckp.write_text(json.dumps(b_rows), encoding="utf-8")
+                all_runs.extend(b_rows)
+                bi += 1
 
     out_data = {
         "dfa_targets": DFA_TARGETS,

@@ -122,7 +122,7 @@ For any within-word target $Y_t$ (past symbol $x_{t-k}$ or word identity $w_t$),
 
 All experiments train identical single-layer $\tanh$ Elman RNNs initialized from $\mathcal{N}(0, 0.01^2)$ with zero biases using pure vanilla SGD ($\eta = 0.01$, clip $[-5,5]$, zero dropout, zero $L_2$) across four suites:
 \begin{enumerate}
-  \item \textbf{Diagnostic 7-word lexicon} ($|\Qmin|=9$, $|\Trie|=23$: \texttt{ate, cat, hat, plate, plum, slate, slum}; $H=50$, 6 seeds, $T=20$; Figures~\ref{fig:setup}--\ref{fig:diag}, Appendix~\ref{app:acts}).
+  \item \textbf{Diagnostic 7-word lexicon} ($|\Qmin|=9$, $|\Trie|=23$: \texttt{ate, cat, hat, plate, plum, slate, slum}; $H=50$, 6 seeds, $T=20$; Figures~\ref{fig:setup}--\ref{fig:diag}).
   \item \textbf{50 mixed-length English vocabularies} ($|\Qmin| \in [4,49]$, $|\Trie| \in [3,96]$, $r=0.95$; random draws of 1--25 words from an 80-word bank; $H=100$, $T=20$; Figure~\ref{fig:mixed50}, Appendix~\ref{app:weights}).
   \item \textbf{Controlled 5-vocabulary real-English cross} (5-letter words; DFA arm $|\Qmin| \in \{13,25,49\}$ at fixed $|\Trie|=60$, $N=12$ words, entropy $0.717$ bits/char; Trie arm $|\Trie| \in \{30,60,120\}$ at fixed $|\Qmin|=25$, alphabet 19--20; 5 seeds each at $H \in \{32,100\}$; Figure~\ref{fig:cross}, Appendix~\ref{app:h32}), plus a pure hidden-size sweep on \texttt{dfa25\_trie60} across $H \in \{8,12,16,24,32,48,64,96,128\}$ (6 seeds, 16,000 steps, 24 log-spaced snapshots; Figure~\ref{fig:hsweep}).
   \item \textbf{Square $100 \times 100$ linear capacity sweep:} 100 artificial prefix-free mixed-length vocabularies (4--6 chars, 20-letter alphabet; 4 distinct vocabularies per $|\Qmin| \in \{4,8,\dots,100\}$) $\times$ 25 hidden sizes ($H \in \{4,8,\dots,100\}$) $= 2{,}500$ vanilla SGD runs ($T=16$, 25,000 steps, 12 log-spaced snapshots, free-generation checks every 500 steps; Figure~\ref{fig:phase}).
@@ -143,7 +143,16 @@ On the 7-word diagnostic lexicon ($H = 50 > |\Qmin| = 9$), vanilla SGD reaches t
   \label{fig:setup}
 \end{figure}
 
-Hidden states across all 23 prefixes exhibit the surface-vs-nullspace split predicted by Propositions~\ref{prop:rank}--\ref{prop:nullspace} (Figure~\ref{fig:diag}; full activations in Appendix~\ref{app:acts}). At the high-variance surface ($\SDFA$), distinct prefixes sharing a minimal DFA state form crisp correlation blocks (Figure~\ref{fig:diag}A; within-DFA cosine $0.89$ vs.\ between-state $-0.12$, Figure~\ref{fig:diag}D) and clean 2D PCA islands ($63.8\%$ variance, Figure~\ref{fig:diag}B); closed-loop rollouts trace reproducible word loops anchored to $q_{\mathrm{acc}}$ (same-word trajectory cosine $= 0.99 \pm 0.01$ vs.\ different-word $= 0.59 \pm 0.21$, Figure~\ref{fig:diag}C), and minimal DFA decoding saturates at $1.00$ in 3 PCs (Figure~\ref{fig:diag}E). Below the surface (PCs 4--50, $\SDFA^\perp$), exact prefix repeats align even more tightly ($0.99$ vs.\ $0.89$), lifting full-state trie decoding from its $0.40$ DFA oracle to $0.64$.
+Aligning hidden-unit activations column-for-column above next-character probability distributions (Figure~\ref{fig:acts}) shows how the network implements prediction online relative to $\Mmin$: inside deterministic stems probabilities lock near $1.0$, at branching prefixes (\texttt{pl}, \texttt{sl}) probability splits 50/50 between \texttt{a} and \texttt{u}, and at every word completion probability spreads uniformly across all valid word-starting letters (Figure~\ref{fig:acts}A). Averaging activations across all 23 unique partial words reveals crisp blocks aligned directly to minimal-DFA equivalence classes and the shared word-boundary accept hub (Figure~\ref{fig:acts}B).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/demo/fig02_dfa_act_prob_c3_v5.jpg}
+  \caption{\textbf{Aligned hidden activations and next-character predictions on the 7-word lexicon} ($H=50$, seed 1, vanilla SGD). \textbf{A:} Sequential stream excerpt aligned column-for-column above $P(x_{t+1}\mid x_{1:t})$ (tick color = minimal DFA state from Figure~\ref{fig:setup}A). \textbf{B:} Prefix-condensed activations averaged across all 23 prefixes, revealing crisp minimal-DFA blocks and the shared 7-word boundary probability band.}
+  \label{fig:acts}
+\end{figure}
+
+Hidden states across all 23 prefixes exhibit the surface-vs-nullspace split predicted by Propositions~\ref{prop:rank}--\ref{prop:nullspace} (Figure~\ref{fig:diag}). At the high-variance surface ($\SDFA$), distinct prefixes sharing a minimal DFA state form crisp correlation blocks (Figure~\ref{fig:diag}A; within-DFA cosine $0.89$ vs.\ between-state $-0.12$, Figure~\ref{fig:diag}D) and clean 2D PCA islands ($63.8\%$ variance, Figure~\ref{fig:diag}B); closed-loop rollouts trace reproducible word loops anchored to $q_{\mathrm{acc}}$ (same-word trajectory cosine $= 0.99 \pm 0.01$ vs.\ different-word $= 0.59 \pm 0.21$, Figure~\ref{fig:diag}C), and minimal DFA decoding saturates at $1.00$ in 3 PCs (Figure~\ref{fig:diag}E). Below the surface (PCs 4--50, $\SDFA^\perp$), exact prefix repeats align even more tightly ($0.99$ vs.\ $0.89$), lifting full-state trie decoding from its $0.40$ DFA oracle to $0.64$.
 
 \begin{figure}[t]
   \centering
@@ -246,14 +255,6 @@ While a linear recurrent system $\mathbf{h}_t = W_{hh}\mathbf{h}_{t-1} + W_{xh}\
 \begin{remark}[Mechanism of selective cross-boundary contraction]
 At word completion ($q_t = q_{\mathrm{acc}}$), every completed word must emit the identical uniform distribution $\mathbf{p}^*(q_{\mathrm{acc}})$ over word-starting letters, and all subsequent transitions must be invariant to the previous word. Writing $\mathbf{h}_t = \bar{\mathbf{h}}(q_{\mathrm{acc}}) + \boldsymbol{\delta}_t$ where $\boldsymbol{\delta}_t$ carries the previous word's final letter, the expected excess cross-entropy expands as $\Delta\mathcal{L}_t = \frac{1}{2}\E[\boldsymbol{\delta}_t^\top H_{\mathrm{out}}\boldsymbol{\delta}_t] + O(\|\boldsymbol{\delta}_t\|^3)$ with $H_{\mathrm{out}} = W_{\mathrm{out}}^\top \Sigma_{\mathbf{p}^*(q_{\mathrm{acc}})} W_{\mathrm{out}}$. For $H > |\Qmin|$, SGD can align $\mathrm{row}(W_{\mathrm{out}})$ inside $\SDFA$ so that perturbations $\boldsymbol{\delta}_t \in \ker(W_{\mathrm{out}}) \cap \SDFA^\perp$ incur zero immediate loss (and remain invisible if $J_{t+k}\cdots J_{t+1}\boldsymbol{\delta}_t \in \ker(W_{\mathrm{out}})$). For $H < |\Qmin|$, $\SDFA = \R^H$ generically and no such invariant nullspace exists; SGD must contract $\|J_t \boldsymbol{\delta}_{t-1}\|$ at word boundaries, selectively erasing previous-word 1-back (Figure~\ref{fig:phase}E) while leaving same-word 1-back intact (Figure~\ref{fig:phase}D).
 \end{remark}
-
-\section{Aligned Sequential and Prefix-Condensed Activations}\label{app:acts}
-
-\begin{figure}[h]
-  \centering
-  \includegraphics[width=\linewidth]{../figures/demo/fig02_dfa_act_prob_c3_v5.jpg}
-  \caption{\textbf{Aligned hidden activations and next-character predictions on the 7-word lexicon} ($H=50$, seed 1, vanilla SGD). \textbf{A:} Sequential stream excerpt above $P(x_{t+1}\mid x_{1:t})$. \textbf{B:} Prefix-condensed activations averaged across all 23 prefixes, revealing minimal-DFA blocks and the shared 7-word boundary probability band.}
-\end{figure}
 
 \section{Controlled DFA-vs-Trie Cross at Tight Capacity ($H = 32$)}\label{app:h32}
 

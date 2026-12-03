@@ -513,56 +513,66 @@ def plot_linear_phase_diagram(data: dict) -> None:
             if v is not None and not np.isnan(v):
                 acc[dfa_idx[r["dfa_n"]], h_idx[r["H"]]] += v
                 cnt[dfa_idx[r["dfa_n"]], h_idx[r["H"]]] += 1.0
-        return acc / np.maximum(cnt, 1.0)
+        return np.where(cnt > 0, acc / np.maximum(cnt, 1.0), np.nan)
 
     G_wacc = grid(lambda r, o: r["word_acc"])
+    G_iters = grid(lambda r, o: np.log10(r["iters_to_solve"]) if r.get("iters_to_solve") else float("nan"))
     G_dec = grid(lambda r, o: r["k2_decay"])
     G_k2ex = grid(lambda r, o: r["k2_out_excess"])
+    G_tri_norm = grid(lambda r, o: np.clip((r["trie_acc"] - o["trie_oracle"]) / max(1.0 - o["trie_oracle"], 0.05), 0.0, 1.0))
     G_pr = grid(lambda r, o: r["pr"])
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.0})
-    fig, axs = plt.subplots(2, 2, figsize=(10.2, 9.2), facecolor="white")
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9.8})
+    fig, axs = plt.subplots(2, 3, figsize=(13.6, 8.5), facecolor="white")
 
     dh = hs[1] - hs[0]
     dd = dfas[1] - dfas[0]
     extent = [hs[0] - dh / 2, hs[-1] + dh / 2, dfas[0] - dd / 2, dfas[-1] + dd / 2]
 
+    cmap_iters = plt.get_cmap("plasma_r").copy()
+    cmap_iters.set_bad("#DCDCDC")
+
     panels = [
-        (axs[0, 0], "A", "Free-gen word accuracy", G_wacc, "viridis", 0.0, 1.0),
-        (axs[0, 1], "B", "2-back decay (peak − final)", G_dec, "magma", 0.0, 0.28),
-        (axs[1, 0], "C", "Prev-word 2-back (excess over DFA)", G_k2ex, "YlGnBu", 0.0, 0.80),
-        (axs[1, 1], "D", "Effective dimensionality (PR)", G_pr, "cividis", 1.5, 13.0),
+        (axs[0, 0], "A", "Free-gen word accuracy", G_wacc, "viridis", 0.0, 1.0, "#FF3B30"),
+        (axs[0, 1], "B", "Iterations to solve (log₁₀, ≤3% err)", G_iters, cmap_iters, 2.4, 4.25, "#FF3B30"),
+        (axs[0, 2], "C", "2-back decay (peak − final)", G_dec, "magma", 0.0, 0.28, "#FF3B30"),
+        (axs[1, 0], "D", "Prev-word 2-back (excess over DFA)", G_k2ex, "YlGnBu", 0.0, 0.80, "#FF3B30"),
+        (axs[1, 1], "E", "Trie gap recovered (0 = DFA, 1 = trie)", G_tri_norm, "PuRd", 0.0, 1.0, "#111111"),
+        (axs[1, 2], "F", "Effective dimensionality (PR)", G_pr, "cividis", 1.5, 13.0, "#FF3B30"),
     ]
 
     diag = np.linspace(dfas[0], dfas[-1], 200)
 
-    for idx, (ax, lbl, title, G, cmap, vmin, vmax) in enumerate(panels):
+    for idx, (ax, lbl, title, G, cmap, vmin, vmax, line_col) in enumerate(panels):
         im = ax.imshow(G, origin="lower", aspect="equal", extent=extent,
                        cmap=cmap, vmin=vmin, vmax=vmax, interpolation="nearest")
 
-        ax.plot(diag, diag, color="#FF3B30", ls="--", lw=2.2, alpha=0.92)
+        ax.plot(diag, diag, color=line_col, ls="--", lw=2.1, alpha=0.92)
         if idx == 0:
-            ax.text(31, 25, "H = DFA", color="#FF3B30", fontsize=9.0, fontweight="bold",
+            ax.text(31, 25, "H = DFA", color="#FF3B30", fontsize=8.8, fontweight="bold",
                     rotation=45, ha="left", va="center",
                     bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="none", alpha=0.85))
+        if idx == 1:
+            ax.text(3.0, 44.5, "unsolved", color="#333333", fontsize=7.6, fontweight="bold",
+                    rotation=90, ha="center", va="center")
 
         ax.set_xlim(1, 53)
         ax.set_ylim(5, 53)
         ax.set_xticks([10, 20, 30, 40, 50])
         ax.set_yticks([10, 20, 30, 40, 50])
-        ax.set_xlabel("hidden size H", fontsize=10.0)
-        ax.set_ylabel("minimal DFA states", fontsize=10.0)
-        ax.set_title(title, fontsize=10.5, fontweight="bold", pad=7)
-        ax.text(-0.15, 1.05, lbl, transform=ax.transAxes, fontsize=14.5, fontweight="bold")
+        ax.set_xlabel("hidden size H", fontsize=9.8)
+        ax.set_ylabel("minimal DFA states", fontsize=9.8)
+        ax.set_title(title, fontsize=10.1, fontweight="bold", pad=6)
+        ax.text(-0.16, 1.05, lbl, transform=ax.transAxes, fontsize=14.2, fontweight="bold")
         cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
-        cb.ax.tick_params(labelsize=8.6)
+        cb.ax.tick_params(labelsize=8.3)
 
     fig.suptitle(
         "Linear 2D capacity phase diagram: minimal DFA size (6–52) × hidden size H (2–52)\n"
-        "(48 real-English mixed vocabularies, 1,248 vanilla SGD runs; red dashed = H = DFA)",
+        "(48 real-English mixed vocabularies, 1,248 vanilla SGD runs; dashed = 45° H = DFA)",
         fontsize=10.8, fontweight="bold", y=0.995,
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.96], h_pad=1.6, w_pad=1.5)
+    fig.tight_layout(rect=[0, 0, 1, 0.955], h_pad=1.5, w_pad=1.4)
     OUT_FIG.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_FIG, dpi=220, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     plt.close(fig)

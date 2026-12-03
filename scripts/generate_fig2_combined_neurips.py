@@ -140,7 +140,7 @@ def main() -> None:
     ylim = (y_min - 0.25 * (y_max - y_min), y_max + 0.25 * (y_max - y_min))
     anchors_norm = np.column_stack([(pts[:, 0] - xlim[0]) / (xlim[1] - xlim[0]),
                                     (pts[:, 1] - ylim[0]) / (ylim[1] - ylim[0])])
-    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.036, box_h=0.090, n_iters=700)
+    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.040, box_h=0.108, n_iters=900)
     lbl_xy = np.column_stack([xlim[0] + lbl_norm[:, 0] * (xlim[1] - xlim[0]),
                               ylim[0] + lbl_norm[:, 1] * (ylim[1] - ylim[0])])
     word_set = set(g23.g3.WORDS)
@@ -191,20 +191,24 @@ def main() -> None:
     hs_cl_long, stream_long = closed_loop_rollout_words(npz, n_steps=600, burn=80, seed=19)
     spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
     sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
-    ax_in = axD.inset_axes([0.72, 0.67, 0.26, 0.29])
-    ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.58, capsize=2.2, edgecolor="#222", lw=0.6)
+    # Place inset cleanly in empty bottom-right quadrant below all arrows (zero overlap)
+    ax_in = axD.inset_axes([0.70, 0.05, 0.27, 0.23])
+    ax_in.set_facecolor("white")
+    ax_in.patch.set_alpha(0.98)
+    ax_in.set_zorder(10)
+    ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.56, capsize=2.2, edgecolor="#222", lw=0.6)
     ax_in.set_xticks([0, 1]); ax_in.set_xticklabels(["same", "diff"], fontsize=8.0)
     ax_in.set_ylim(0, 1.18); ax_in.set_yticks([0, 1.0]); ax_in.tick_params(axis="y", labelsize=7.8)
-    ax_in.set_title("traj. cos", fontsize=8.2, pad=2.0)
+    ax_in.set_title("traj. cos", fontsize=8.0, pad=1.8, fontweight="bold")
     ax_in.spines["top"].set_visible(False); ax_in.spines["right"].set_visible(False)
 
     axD.set_title("Closed-loop word trajectories", fontsize=11.2, fontweight="bold", pad=7)
     axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.8)
     axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.8)
     axD.tick_params(labelsize=9.8)
-    axD.set_xlim(xlim); axD.set_ylim(ylim); axD.grid(True, linestyle=":", alpha=0.28)
+    axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 1.4, ylim[1] + 0.6); axD.grid(True, linestyle=":", alpha=0.28)
     axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.0, label=w) for w in g23.g3.WORDS],
-               loc="upper left", ncol=2, frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0,
+               loc="upper left", ncol=2, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=7.8,
                handlelength=1.2, columnspacing=0.8, borderpad=0.35)
     axD.text(-0.18, 1.07, "D", transform=axD.transAxes, fontsize=16, fontweight="bold")
 
@@ -235,12 +239,15 @@ def main() -> None:
         axE.bar(i, b_val, width=bw, color=col, alpha=0.42, edgecolor=col, lw=0.6, zorder=3)
         axE.bar(i + bw, s_val, width=bw, color=col, alpha=0.18, edgecolor=col, lw=0.7, hatch="//", zorder=3)
         axE.text(i - bw, w_val + 0.025, f"{w_val:.2f}", ha="center", va="bottom", fontsize=9.8, fontweight="bold", color=col)
-        axE.text(i, b_val + 0.025, f"{b_val:.2f}", ha="center", va="bottom", fontsize=9.4, color="#444444")
+        if b_val >= 0:
+            axE.text(i, b_val + 0.025, f"{b_val:.2f}", ha="center", va="bottom", fontsize=9.4, color="#444444")
+        else:
+            axE.text(i, b_val - 0.025, f"{b_val:.2f}", ha="center", va="top", fontsize=9.4, color="#444444")
     axE.axhline(0.0, color="#666666", lw=0.8)
     axE.set_xticks([0, 1]); axE.set_xticklabels([b[0] for b in bars], fontsize=10.4)
     axE.set_ylabel("Cosine similarity", fontsize=10.8)
     axE.tick_params(axis="y", labelsize=9.8)
-    axE.set_ylim(-0.10, 1.12); axE.grid(True, axis="y", alpha=0.22)
+    axE.set_ylim(-0.24, 1.14); axE.grid(True, axis="y", alpha=0.22)
     axE.set_title("Single-timestep population alignment", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.95, edgecolor="#444444", label="within"),

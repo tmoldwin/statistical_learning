@@ -1,0 +1,280 @@
+\documentclass[10pt]{article}
+
+% NeurIPS-style clean single-column geometry (5.5in x 9in on US Letter)
+\usepackage[letterpaper,textwidth=5.5in,textheight=9in,centering]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,citecolor=blue!60!black,linkcolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\Qmin}{\mathcal{Q}_{\min}}
+\newcommand{\Mmin}{\mathcal{M}_{\min}}
+\newcommand{\Trie}{\mathcal{T}}
+\newcommand{\SDFA}{\mathcal{S}_{\mathrm{DFA}}}
+\newcommand{\PR}{\mathrm{PR}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+
+\begin{document}
+
+% NeurIPS-style title header
+\begin{center}
+  \rule{\linewidth}{2.2pt}\\[0.55em]
+  {\Large\bfseries Active Minimal Automata and Passive Fading Echoes:\\[0.15em]
+  Capacity Phase Transitions and Dimensionality Scaling in Predictive Recurrent Networks\par}
+  \vspace{0.45em}
+  \rule{\linewidth}{0.8pt}\\[1.1em]
+  {\bfseries Toviah Moldwin \qquad Raneem Mahajne \qquad Idan Segev}\\[0.25em]
+  {\small Edmond and Lily Safra Center for Brain Sciences, The Hebrew University of Jerusalem}
+\end{center}
+\vspace{0.6em}
+
+\begin{abstract}
+What internal state representation does a recurrent neural network (RNN) build when trained solely on next-symbol prediction over unsegmented symbol streams? Formal language theory defines two sharply contrasted canonical structures for a finite prefix-free vocabulary $\mathcal{V}$: the lossless \textbf{prefix tree (trie)} $\Trie(\mathcal{V})$, which assigns a distinct state to every partial word, and the maximally compressed \textbf{Myhill--Nerode minimal deterministic finite automaton (minimal DFA)} $\Mmin(\mathcal{V})$, which merges all prefixes sharing identical future continuations. Here, we combine a \textbf{formal sufficiency and subspace-capacity analysis} with large-scale controlled experiments trained exclusively with pure vanilla stochastic gradient descent (SGD; no dropout, no weight decay) to dissect how predictive RNNs allocate dimensions and memory between these two structures. Our analysis yields three sharp predictions---\textbf{minimal-DFA sufficiency and output-rank scaling}, a \textbf{linear-span capacity transition at $H = |\Qmin|$} separating a passive fading-echo nullspace from active cross-boundary contraction, and a \textbf{trajectory-versus-snapshot readout gap}---which we test across four experimental suites totaling over 2,700 trained models. First, a controlled five-vocabulary cross that independently varies $|\Qmin|$ ($13 \to 25 \to 49$) and $|\Trie|$ ($30 \to 60 \to 120$) by $4\times$ uncovers a clean \textbf{double dissociation}: effective population dimensionality ($\PR$, $d_{90}$) and unit decorrelation expand strongly with minimal DFA size while remaining nearly invariant across a $4\times$ jump in trie size, whereas convergence time slows sharply with \emph{both}. Second, sweeping hidden capacity $H$ on a fixed lexicon shows that tight capacity ($H < |\Qmin|$) causes 1--4-back past-letter decoding to peak transiently during acquisition and actively decay onto exact minimal-DFA oracles, while single-step direct word readout strictly lags trie-induced readout at every $H$ even as full-trajectory readout reaches $0.93\text{--}1.00$. Third, a \textbf{square $100 \times 100$ linear phase diagram} across 100 artificial prefix-free vocabularies ($|\Qmin| \in [4,100]$, $H \in [4,100]$, 2,500 vanilla SGD runs) maps three distinct regimes: an unsolvable bottleneck wedge ($H \lesssim 0.2\,|\Qmin|$), an active-forgetting wedge ($H_{\text{solve}} < H < |\Qmin|$) where same-word 1-back remains near $1.0$ while previous-word 1-back is selectively erased to $\approx 0$, and an ample-capacity echo regime across the $45^\circ$ $H = |\Qmin|$ diagonal where effective dimensionality flattens in $H$ and scales solely with $|\Qmin|$. Together, these results establish a unified geometric picture of predictive sequence networks: an actively maintained minimal automaton at the high-variance surface, surrounded by capacity-limited passive fading echoes in its nullspace.
+\end{abstract}
+
+\section{Introduction}
+
+A central question in the theory and mechanistic interpretability of sequence models is \emph{what state representation emerges from next-token prediction} when no latent state labels or structural boundaries are provided. Recent work shows that Transformers trained on generative processes recover linear representations of continuous belief-state manifolds ($\varepsilon$-machines; Crutchfield \& Young, 1989; Shai et al., 2024) and learn shortcut solutions to finite-state automata (Liu et al., 2023), extending classic results on simple recurrent networks internalizing finite-state grammars (Cleeremans et al., 1989; Elman, 1990). Yet a basic representational ambiguity remains unresolved: when linear probes decode \emph{non-minimal} historical features---such as exact past symbols, unmerged prefixes, or whole-word identities---from hidden activations, does the network \emph{actively build and allocate capacity} to a lossless history representation, or are those features merely \emph{passive fading echoes} riding in spare dimensions alongside a compressed minimal predictive state?
+
+Unsegmented streams of words drawn from a finite prefix-free vocabulary $\mathcal{V}$ provide a clean analytical testbed for this question (and, as a classic motivation from cognitive science, formalize unsupervised statistical word segmentation; Saffran et al., 1996; Aslin et al., 1998; Elman, 1990). For any vocabulary $\mathcal{V}$, formal language theory defines two exact, parameter-free reference machines (Figure~\ref{fig:setup}A):
+\begin{itemize}
+  \item The \textbf{prefix tree (trie)} $\Trie(\mathcal{V})$ assigns a distinct state to every unique partial word $w_{1:i}$, preserving complete within-word history and terminating in a unique leaf per word.
+  \item The \textbf{Myhill--Nerode minimal DFA} $\Mmin(\mathcal{V})$ collapses $\Trie(\mathcal{V})$ by merging any two prefixes with identical legal future continuations, including collapsing all completed words into a single word-boundary accept hub $q_{\mathrm{acc}}$.
+\end{itemize}
+Because $|\Trie(\mathcal{V})|$ and $|\Qmin(\mathcal{V})|$ covary tightly in random vocabularies ($r = 0.95$), observational scaling alone cannot distinguish whether network dimensionality, optimization speed, and hidden-state memory are governed by the minimal predictive state space or the unfolded lexical trie.
+
+\paragraph{Contributions.} We resolve this ambiguity through a unified theoretical and empirical investigation under strictly controlled pure vanilla SGD ($\eta = 0.01$, zero dropout, zero $L_2$) across over 2,700 Elman RNNs:
+\begin{enumerate}
+  \item \textbf{Formal sufficiency and subspace-capacity analysis (Section~\ref{sec:theory}):} We prove three analytical principles linking Myhill--Nerode equivalence to RNN geometry: minimal-DFA sufficiency and output-rank scaling (Proposition~\ref{prop:rank}), a linear-span capacity transition at $H = |\Qmin|$ separating an unconstrained fading-echo nullspace $\SDFA^\perp$ from active cross-boundary contraction (Proposition~\ref{prop:nullspace}), and an oracle sandwich with a trajectory-versus-snapshot readout gap (Proposition~\ref{prop:oracle}).
+  \item \textbf{Controlled DFA-vs-Trie double dissociation (Section~\ref{sec:cross}):} Independently varying $|\Qmin|$ and $|\Trie|$ by $4\times$ shows that effective dimensionality ($\PR$, $d_{90}$) and unit decorrelation scale strongly with $|\Qmin|$ while remaining nearly invariant to $|\Trie|$, whereas optimization time slows sharply with \emph{both}.
+  \item \textbf{Active forgetting onto minimal-DFA oracles and trajectory word coding (Section~\ref{sec:hsweep}):} Sweeping $H \in [8,128]$ at fixed lexicon shows that under tight capacity ($H < |\Qmin|$), 1--4-back letter decoding peaks early in training and decays directly onto exact minimal-DFA oracles, while single-step direct word decoding strictly lags trie-induced readout at every $H$ even as full-trajectory readout reaches $0.93\text{--}1.00$.
+  \item \textbf{Square $100 \times 100$ linear capacity phase diagram (Section~\ref{sec:phase}):} Across 100 artificial prefix-free vocabularies ($|\Qmin| \in [4,100]$, $H \in [4,100]$, 2,500 SGD runs), we map an unsolvable bottleneck wedge ($H \lesssim 0.2\,|\Qmin|$), an active-forgetting wedge ($H_{\text{solve}} < H < |\Qmin|$) showing selective erasure of previous-word 1-back alongside intact same-word 1-back, and an ample-capacity regime across the $45^\circ$ $H = |\Qmin|$ diagonal where $\PR$ flattens in $H$.
+\end{enumerate}
+
+\section{Formal Problem Setup and Theoretical Analysis}\label{sec:theory}
+
+\subsection{Unsegmented Prefix-Free Streams, Tries, and Minimal DFAs}
+
+Let $\Sigma$ be a finite alphabet and $\mathcal{V} \subset \Sigma^+$ a finite prefix-free vocabulary. An unsegmented stream $x_1, x_2, \dots \in \Sigma^{\mathbb{N}}$ is generated by concatenating words $w^{(1)}, w^{(2)}, \dots \stackrel{\text{i.i.d.}}{\sim} \mathrm{Unif}(\mathcal{V})$ without delimiters. The \textbf{prefix tree (trie)} state $p_t \in \Trie(\mathcal{V})$ at step $t$ is the exact non-empty prefix $w_{1:i}$ of the active word ($1 \le i \le |w|$). Defining Myhill--Nerode equivalence by $u \sim v \iff P(x_{t+1:t+k} \mid p_t = u) = P(x_{t+1:t+k} \mid p_t = v)$ for all $k \ge 1$ and quotienting $\Trie(\mathcal{V})$ by $\sim$ yields the unique \textbf{minimal DFA} $\Mmin(\mathcal{V}) = (\Qmin, \Sigma, \delta, q_{\mathrm{acc}})$ with deterministic projection $\pi: \Trie(\mathcal{V}) \to \Qmin$, $q_t = \pi(p_t)$, where all completed words map to the shared boundary hub $q_{\mathrm{acc}} = \pi(w)$.
+
+We analyze single-layer Elman RNNs of hidden width $H$:
+\begin{equation}
+  \mathbf{h}_t = \tanh(W_{xh}\mathbf{x}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h) \in (-1,1)^H, \qquad
+  \hat{\mathbf{p}}_{t+1} = \mathrm{softmax}(W_{\mathrm{out}}\mathbf{h}_t + \mathbf{b}_y),
+\end{equation}
+trained via truncated BPTT under pure vanilla SGD ($\eta = 0.01$, gradient clip $[-5,5]$, zero dropout, zero $L_2$) to minimize next-symbol cross-entropy $\mathcal{L} = \E[-\log \hat{p}_{t+1}(x_{t+1})]$. Let $\mathbf{p}^*(q) \in \Delta^{|\Sigma|-1}$ denote the true conditional distribution $P(x_{t+1} \mid q_t = q)$ and $\mathcal{H}^* = \E[H(\mathbf{p}^*(q_t))]$ the irreducible entropy floor.
+
+\subsection{Three Analytical Principles}
+
+\begin{proposition}[Minimal-DFA Sufficiency and Output-Rank Scaling]\label{prop:rank}
+\begin{enumerate}
+  \item \emph{Sufficiency:} For any prefix-free vocabulary $\mathcal{V}$, $q_t = \pi(p_t) \in \Qmin$ is a minimal sufficient statistic of $x_{1:t}$ for all future symbols $x_{t+1:\infty}$ and thus for the next-symbol cross-entropy $\mathcal{L}$.
+  \item \emph{Output-rank lower bound:} Let $r_{\mathrm{out}}$ be the minimum rank of a linear readout $W_{\mathrm{out}}\mathbf{h}(q) + \mathbf{b}_y$ matching $\mathbf{p}^*(q)$ within $\varepsilon$ KL divergence across all $q \in \Qmin$. Any RNN achieving $\mathcal{L} \le \mathcal{H}^* + \varepsilon$ satisfies
+  \[
+    H \;\ge\; \mathrm{rank}(W_{\mathrm{out}}) \;\ge\; r_{\mathrm{out}},
+  \]
+  where $r_{\mathrm{out}} \le \min(|\Qmin|-1, |\Sigma|-1)$ depends solely on $\Mmin(\mathcal{V})$ and is strictly invariant to any expansion of $|\Trie(\mathcal{V})|$ preserving $\Mmin(\mathcal{V})$.
+  \item \emph{Zero output-loss gradient on merged prefixes:} For any two distinct prefixes $u \neq v$ with $\pi(u) = \pi(v) = q$, matching $\mathbf{p}^*(q)$ implies identical expected output gradient $\E[\nabla_{\mathbf{h}_t}\mathcal{L}_{\mathrm{out}} \mid p_t = u] = \E[\nabla_{\mathbf{h}_t}\mathcal{L}_{\mathrm{out}} \mid p_t = v] = \mathbf{0}$, exerting zero direct objective pressure to separate $\mathbf{h}(u)$ from $\mathbf{h}(v)$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+(1) follows from Myhill--Nerode equivalence and i.i.d.\ concatenation across $q_{\mathrm{acc}}$: future distributions depend on $x_{1:t}$ solely via $q_t$, and any further merger strictly increases $\mathcal{L}$ by Gibbs' inequality. (2) follows because $\mathrm{softmax}(W_{\mathrm{out}}\mathbf{h}_t + \mathbf{b}_y)$ maps $\R^H$ into an affine subspace of dimension $\mathrm{rank}(W_{\mathrm{out}}) \le \min(H, |\Sigma|-1)$. (3) follows by taking expectations of $\nabla_{\mathbf{h}_t}\mathcal{L}_{\mathrm{out}} = W_{\mathrm{out}}^\top(\hat{\mathbf{p}}_{t+1} - \mathbf{e}_{x_{t+1}})$ under $x_{t+1} \sim \mathbf{p}^*(q)$. Full remarks appear in Appendix~\ref{app:proofs}.
+\end{proof}
+
+Proposition~\ref{prop:rank} explains both why solvability capacity is strongly sublinear ($H_{\text{solve}} \ll |\Qmin|$ via nonlinear $\tanh$ packing into $H \ge r_{\mathrm{out}}$ dimensions) and why active population dimensionality tracks $|\Qmin|$ independently of $|\Trie|$ (Section~\ref{sec:cross}).
+
+\begin{proposition}[Linear-Span Capacity Bound and the $H = |\Qmin|$ Forgetting Boundary]\label{prop:nullspace}
+Let $\bar{\mathbf{h}}(q) = \E[\mathbf{h}_t \mid q_t = q] \in \R^H$, $\SDFA = \mathrm{span}\{\bar{\mathbf{h}}(q) : q \in \Qmin\}$, and $\SDFA^\perp$ its orthogonal complement. Let $\boldsymbol{\delta}_t = \mathbf{h}_t - \bar{\mathbf{h}}(q_t)$ denote residual history variation not determined by $q_t$ (e.g., the previous word's final letter immediately after $q_{\mathrm{acc}}$). To first order around the state trajectory, $\boldsymbol{\delta}_t$ evolves under the local Jacobian $J_t = \mathrm{diag}(1-\mathbf{h}_t^2)\,W_{hh}$ with second-order excess loss
+\begin{equation}\label{eq:hessian}
+  \boldsymbol{\delta}_t \approx J_t \boldsymbol{\delta}_{t-1}, \qquad
+  \Delta\mathcal{L}_t \approx \frac{1}{2}\,\boldsymbol{\delta}_t^\top W_{\mathrm{out}}^\top \Sigma_{\mathbf{p}^*(q_t)} W_{\mathrm{out}}\,\boldsymbol{\delta}_t,
+\end{equation}
+where $\Sigma_{\mathbf{p}} = \mathrm{diag}(\mathbf{p}) - \mathbf{p}\mathbf{p}^\top \succeq 0$ is the Fisher matrix of softmax cross-entropy.
+\begin{enumerate}
+  \item \emph{Ample-capacity echo regime ($H > |\Qmin|$):} Since $\dim(\SDFA) \le |\Qmin| < H$, there exists a nontrivial \textbf{predictive-null subspace} $\SDFA^\perp$ of dimension at least $H - |\Qmin| > 0$. Components of $\boldsymbol{\delta}_t$ in $\ker(W_{\mathrm{out}}) \cap \SDFA^\perp$ incur zero immediate loss ($\Delta\mathcal{L}_t = 0$) and persist as \textbf{passive fading echoes} governed by the spectral radius of $J_t|_{\SDFA^\perp}$.
+  \item \emph{Tight-capacity active-forgetting regime ($H_{\mathrm{solve}} < H < |\Qmin|$):} When $H < |\Qmin|$, the $|\Qmin|$ state prototypes cannot be linearly independent and generically span all of $\R^H$ ($\dim(\SDFA^\perp) = 0$). Any carryover $\boldsymbol{\delta}_t$ across the boundary hub $q_{\mathrm{acc}}$ overlaps active predictive directions ($\mathrm{row}(W_{\mathrm{out}})$ and subsequent transition Jacobians), incurring $\Delta\mathcal{L}_t > 0$. SGD therefore actively contracts $J_t$ along cross-boundary echo directions, erasing previous-word history while preserving active same-word DFA transitions.
+\end{enumerate}
+\end{proposition}
+
+Proposition~\ref{prop:nullspace} predicts the exact two-boundary structure of the $(|\Qmin|, H)$ phase plane (Section~\ref{sec:phase}): a sublinear solvability boundary $H_{\text{solve}} \ll |\Qmin|$ and a linear $45^\circ$ transition along $H = |\Qmin|$, trapping an active-forgetting wedge in between.
+
+\begin{proposition}[Two-Sided Oracle Sandwich and Trajectory-vs-Snapshot Readout]\label{prop:oracle}
+For any within-word target $Y_t$ (past symbol $x_{t-k}$ or word identity $w_t$), define the \textbf{DFA oracle} $A_{\mathrm{DFA}}(Y) = \sup_f \mathrm{Acc}(f(q_t), Y_t)$ and \textbf{trie oracle} $A_{\mathrm{trie}}(Y) = \sup_f \mathrm{Acc}(f(p_t), Y_t)$.
+\begin{enumerate}
+  \item \emph{Oracle sandwich:} Because $q_t = \pi(p_t)$ is deterministic, $A_{\mathrm{DFA}}(Y) \le A_{\mathrm{trie}}(Y)$. Without cross-boundary leakage, Bayes-optimal readout from $\mathbf{h}_t$ lies between $A_{\mathrm{DFA}}(Y)$ (tight capacity, $\boldsymbol{\delta}_t \to \mathbf{0}$) and $A_{\mathrm{trie}}(Y)$ (ample capacity, fading echo retains $p_t$).
+  \item \emph{Trajectory vs.\ single-step word decoding:} Because each word $w \in \mathcal{V}$ visits $|w|$ distinct minimal-DFA states anchored to $q_{\mathrm{acc}}$, the class $\{\mathbf{h}_t : w_t = w\}$ is a non-convex union of $|w|$ clusters scattered across $\SDFA$. A single-step linear classifier $\mathbf{h}_t \to w_t$ therefore suffers from geometric non-separability relative to two-stage trie-induced marginalization ($\arg\max_w \sum_p P(w\mid p)\,P_{\mathrm{net}}(p\mid \mathbf{h}_t)$) and full-trajectory decoding ($[\mathbf{h}_1,\dots,\mathbf{h}_{|w|}] \to w$), which resolves the unique DFA path of $w$ even when $H \ll |\Qmin|$.
+\end{enumerate}
+\end{proposition}
+
+\section{Experimental Setup}
+
+All experiments train identical single-layer $\tanh$ Elman RNNs initialized from $\mathcal{N}(0, 0.01^2)$ with zero biases using pure vanilla SGD ($\eta = 0.01$, clip $[-5,5]$, zero dropout, zero $L_2$) across four suites:
+\begin{enumerate}
+  \item \textbf{Diagnostic 7-word lexicon} ($|\Qmin|=9$, $|\Trie|=23$: \texttt{ate, cat, hat, plate, plum, slate, slum}; $H=50$, 6 seeds, $T=20$; Figures~\ref{fig:setup}--\ref{fig:diag}, Appendix~\ref{app:acts}).
+  \item \textbf{50 mixed-length English vocabularies} ($|\Qmin| \in [4,49]$, $|\Trie| \in [3,96]$, $r=0.95$; random draws of 1--25 words from an 80-word bank; $H=100$, $T=20$; Figure~\ref{fig:mixed50}, Appendix~\ref{app:weights}).
+  \item \textbf{Controlled 5-vocabulary real-English cross} (5-letter words; DFA arm $|\Qmin| \in \{13,25,49\}$ at fixed $|\Trie|=60$, $N=12$ words, entropy $0.717$ bits/char; Trie arm $|\Trie| \in \{30,60,120\}$ at fixed $|\Qmin|=25$, alphabet 19--20; 5 seeds each at $H \in \{32,100\}$; Figure~\ref{fig:cross}, Appendix~\ref{app:h32}), plus a pure hidden-size sweep on \texttt{dfa25\_trie60} across $H \in \{8,12,16,24,32,48,64,96,128\}$ (6 seeds, 16,000 steps, 24 log-spaced snapshots; Figure~\ref{fig:hsweep}).
+  \item \textbf{Square $100 \times 100$ linear capacity sweep:} 100 artificial prefix-free mixed-length vocabularies (4--6 chars, 20-letter alphabet; 4 distinct vocabularies per $|\Qmin| \in \{4,8,\dots,100\}$) $\times$ 25 hidden sizes ($H \in \{4,8,\dots,100\}$) $= 2{,}500$ vanilla SGD runs ($T=16$, 25,000 steps, 12 log-spaced snapshots, free-generation checks every 500 steps; Figure~\ref{fig:phase}).
+\end{enumerate}
+
+We evaluate free-generation \textbf{word accuracy} (fraction of rollout characters parseable into $\mathcal{V}^*$; convergence criterion $\le 3\%$ word error), effective dimensionality via participation ratio $\PR = (\sum_i \lambda_i)^2 / \sum_i \lambda_i^2$ and $d_{90}$, unit decorrelation $\langle|r|\rangle$, within- vs.\ between-DFA cosine similarity across distinct prefixes, and stratified 3-fold $L_2$-regularized logistic regression reporting chance-corrected accuracy $\mathrm{Acc}_{\mathrm{cc}} = (\mathrm{Acc} - 1/K)/(1 - 1/K)$ alongside exact one-hot minimal-DFA oracles.
+
+\section{Empirical Results}
+
+\subsection{Surface Minimal-DFA Geometry vs.\ Deeper Fading Prefix Echoes}
+
+On the 7-word diagnostic lexicon ($H = 50 > |\Qmin| = 9$), vanilla SGD reaches the $0.53$ nats/char entropy floor, $<3\%$ word error ($2.0\%$ in 825 steps on seed 1), and balanced word generation ($\mathrm{TV}(P_{\mathrm{gen}}, U) = 4.5\%$; Figure~\ref{fig:setup}C).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/demo/fig01_dfa_rnn_learning_c3_v3.jpg}
+  \caption{\textbf{Formal framework and training setup on the 7-word lexicon} (\texttt{ate, cat, hat, plate, plum, slate, slum}). \textbf{A:} Unfolded prefix tree (trie, 23 prefixes, left) vs.\ color-matched minimal DFA (9 states, right). \textbf{B:} Elman RNN and truncated BPTT objective. \textbf{C:} Validation CE, word error, and $\mathrm{TV}(P_{\mathrm{gen}}, U)$ over vanilla SGD training ($H=50$, seed 1) with pre- vs.\ post-training samples.}
+  \label{fig:setup}
+\end{figure}
+
+Hidden states across all 23 prefixes exhibit the surface-vs-nullspace split predicted by Propositions~\ref{prop:rank}--\ref{prop:nullspace} (Figure~\ref{fig:diag}; full activations in Appendix~\ref{app:acts}). At the high-variance surface ($\SDFA$), distinct prefixes sharing a minimal DFA state form crisp correlation blocks (Figure~\ref{fig:diag}A; within-DFA cosine $0.89$ vs.\ between-state $-0.12$, Figure~\ref{fig:diag}D) and clean 2D PCA islands ($63.8\%$ variance, Figure~\ref{fig:diag}B); closed-loop rollouts trace reproducible word loops anchored to $q_{\mathrm{acc}}$ (same-word trajectory cosine $= 0.99 \pm 0.01$ vs.\ different-word $= 0.59 \pm 0.21$, Figure~\ref{fig:diag}C), and minimal DFA decoding saturates at $1.00$ in 3 PCs (Figure~\ref{fig:diag}E). Below the surface (PCs 4--50, $\SDFA^\perp$), exact prefix repeats align even more tightly ($0.99$ vs.\ $0.89$), lifting full-state trie decoding from its $0.40$ DFA oracle to $0.64$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/demo/fig03_pca_and_decoding_c3_v6.jpg}
+  \caption{\textbf{Surface minimal-DFA geometry vs.\ deeper prefix echoes} ($H=50$, seed 1). \textbf{A:} Prefix-by-prefix correlation matrix (ticks colored by minimal DFA state). \textbf{B:} 2D PCA of all 23 averaged prefixes. \textbf{C:} 160-step closed-loop rollout in the same PCA plane (dark teal = accept hub). \textbf{D:} Pairwise cosine alignment for exact prefix repeats vs.\ distinct prefixes sharing a minimal DFA state. \textbf{E:} Top-$k$ PC and random-unit linear decoding of minimal DFA (blue) vs.\ trie (indigo; dotted = $0.40$ DFA-only oracle).}
+  \label{fig:diag}
+\end{figure}
+
+\subsection{Observational Scaling Across 50 Mixed-Length English Vocabularies}
+
+Across 50 random mixed-length English vocabularies ($|\Qmin| \in [4,49]$, $H=100$; Figure~\ref{fig:mixed50}), $\log_{10}$ convergence steps ($R^2 = 0.95$), PCA spectral flattening, unit decorrelation ($\langle|r|\rangle: 0.63 \to 0.18$, linear $R^2 = 0.80$), and near-orthogonal state packing (between-DFA cosine rising linearly from $-0.40$ toward $+0.03$, $R^2 = 0.53$, with within-DFA cosine at $0.65\text{--}0.88$, $R^2 = 0.36$) all scale smoothly with automaton size. Because $|\Qmin|$ and $|\Trie|$ covary at $r = 0.95$ in random draws (partial $r = +0.50, p = 2.0\times 10^{-4}$ for DFA vs.\ $+0.21, p=0.14$ for trie on $\log_{10}$ steps), we turn to the controlled cross to separate them.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/compare/fig_mixed_scaling_and_geom_v9.jpg}
+  \caption{\textbf{Observational scaling across 50 mixed-length English vocabularies} ($H=100$, seed 1, vanilla SGD). \textbf{A:} $\log_{10}$ steps to $\le 3\%$ word error vs.\ $|\Qmin|$ ($R^2=0.95$). \textbf{B--C:} Validation CE and word-error curves. \textbf{D:} Closed-loop PCA spectra. \textbf{E:} Representative 100-step unit rasters. \textbf{F:} Within-DFA ($R^2=0.36$), between-DFA ($R^2=0.53$), and $\Delta\cos$ ($R^2=0.59$) with linear fits. \textbf{G:} Mean unit correlation $\langle|r|\rangle$ vs.\ $|\Qmin|$ (linear fit, $R^2=0.80$).}
+  \label{fig:mixed50}
+\end{figure}
+
+\subsection{Controlled DFA-vs-Trie Cross: Double Dissociation}\label{sec:cross}
+
+Testing Proposition~\ref{prop:rank} on the controlled five-vocabulary cross (Figure~\ref{fig:cross} at $H=100$; $H=32$ in Appendix~\ref{app:h32}; 5/5 seeds converging on every lexicon) yields a clean \textbf{double dissociation}:
+\begin{itemize}
+  \item \textbf{Dimensionality and unit decorrelation track $|\Qmin|$ alone (Figure~\ref{fig:cross}B--C):} Quadrupling $|\Trie|$ ($30 \to 60 \to 120$, 6 to 27 words) at fixed $|\Qmin|=25$ leaves cumulative PCA spectra nearly invariant ($\PR = 6.6 \to 5.5 \to 5.3$, $d_{90} = 8.2 \to 7.2 \to 7.6$, $\langle|r|\rangle = 0.29 \to 0.33 \to 0.32$ at $H=32$; $\PR = 7.0 \to 6.4 \to 8.3$ at $H=100$). In contrast, quadrupling $|\Qmin|$ ($13 \to 25 \to 49$) at fixed $|\Trie|=60$ (matched word count, length, and entropy) roughly doubles dimensionality ($\PR = 5.9 \to 6.4 \to 9.8$, $d_{90} = 7.8 \to 8.0 \to 15.2$ at $H=100$; $\PR = 4.6 \to 5.5 \to 9.0$, $d_{90} = 6.4 \to 7.2 \to 12.4$ at $H=32$) and strongly decorrelates units. Over training (Figure~\ref{fig:cross}B), $\PR$ compresses from initialization down to $\sim 3\text{--}4$ dimensions before expanding to the exact dimension dictated by $|\Qmin|$.
+  \item \textbf{Optimization time slows with \emph{both} $|\Qmin|$ and $|\Trie|$ (Figure~\ref{fig:cross}A):} Acquisition slows $2.2\times$ with $|\Qmin|$ ($1{,}840 \to 4{,}010$ steps at $H=100$; $2.8\times$ at $H=32$) and $3.9\times$ with $|\Trie|$ ($1{,}790 \to 6{,}970$ at $H=100$; $2.4\times$ at $H=32$). Larger DFAs require carving out more orthogonal states, whereas larger tries at fixed DFA require routing more distinct word-initial paths into the same 25 states without recruiting extra dimensions.
+  \item \textbf{Surface vs.\ deeper PCs (Figure~\ref{fig:cross}D):} Minimal DFA saturates at $1.00$ within 3--5 PCs for all five lexicons, whereas trie decoding remains at $0.68\text{--}0.85$ at $H=100$ and drops to $0.54\text{--}0.77$ at $H=32$.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_vs_trie_cross_h100.jpg}
+  \caption{\textbf{Controlled 5-vocabulary real-English cross} ($H=100$, mean $\pm$ s.e.m., 5 vanilla SGD seeds). \textbf{Top:} Varying $|\Qmin| \in \{13,25,49\}$ at fixed $|\Trie|=60$. \textbf{Bottom:} Varying $|\Trie| \in \{30,60,120\}$ at fixed $|\Qmin|=25$. \textbf{A:} Word-accuracy learning curves (dashed = 97\%). \textbf{B:} Participation ratio $\PR$ over training. \textbf{C:} Cumulative PCA variance spectra (dashed = 90\%). \textbf{D:} Top-$k$ PC linear decoding of minimal DFA (solid) vs.\ trie (dashed).}
+  \label{fig:cross}
+\end{figure}
+
+\subsection{Capacity-Driven Active Forgetting and Trajectory Word Readout}\label{sec:hsweep}
+
+Sweeping hidden capacity $H \in [8,128]$ on fixed \texttt{dfa25\_trie60} ($|\Qmin|=25$, $|\Trie|=60$, 6 seeds, 16,000 steps; Figure~\ref{fig:hsweep}) directly tests Propositions~\ref{prop:nullspace} and~\ref{prop:oracle}. At tight capacity ($H=12 < 25$, Figure~\ref{fig:hsweep}A), decoding of 1, 2, 3, and 4 letters back peaks early ($0.89, 0.81, 0.63, 0.48$) and then actively decays straight onto their exact minimal-DFA oracles ($0.58, 0.42, 0.30, 0.22$; final $0.66, 0.48, 0.34, 0.24$), while trie state peels down to $0.58$ even as DFA state hits $1.00$ and word accuracy reaches $99\%$. At ample capacity ($H=128 > 25$, Figure~\ref{fig:hsweep}B), all four lookbacks persist permanently above their DFA oracles ($0.98, 0.91, 0.79, 0.66$) in $\SDFA^\perp$. Across $H = 8\text{--}128$ (Figure~\ref{fig:hsweep}C), post-peak decay stays large ($0.20\text{--}0.35$) whenever $H < 25$ and collapses once $H$ crosses $|\Qmin| = 25$. Confirming Proposition~\ref{prop:oracle}(2) (Figure~\ref{fig:hsweep}D), full 5-step trajectory readout ($[\mathbf{h}_1,\dots,\mathbf{h}_5] \to w$) achieves $0.93\text{--}1.00$ at every $H$, whereas direct single-step linear word decoding strictly lags trie-induced readout at every capacity ($0.36$ vs.\ $0.59$ at $H=8$, below the $0.43$ DFA-induced floor; $0.83$ vs.\ $0.88$ at $H=128$).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/compare/fig06_capacity_forgetting_and_word_readout.jpg}
+  \caption{\textbf{Hidden-size capacity sweep on \texttt{dfa25\_trie60}} ($|\Qmin|=25$, $|\Trie|=60$; 6 vanilla SGD seeds, mean $\pm$ s.e.m.). \textbf{A--B:} Decoding of minimal DFA, trie, and 1--4 letters back with exact matching-color DFA oracles (dashed), word accuracy (dashed black), and inverted val CE (dotted orange) at $H=12$ (\textbf{A}) vs.\ $H=128$ (\textbf{B}). \textbf{C:} Post-peak decay ($\text{peak}-\text{final}$) for 1--4 letters back vs.\ $H$ (dotted: $\mathrm{DFA} = 25$). \textbf{D:} Full-trajectory vs.\ single-step trie-induced, direct, and DFA-induced word-identity decoding.}
+  \label{fig:hsweep}
+\end{figure}
+
+\subsection{Square $100 \times 100$ Linear Capacity Phase Diagram Across 2,500 Runs}\label{sec:phase}
+
+Mapping the full square linear $(|\Qmin|, H) \in [4,100]^2$ plane across 100 artificial prefix-free vocabularies (4 replicates/cell $= 2{,}500$ vanilla SGD runs, 25,000 steps; Figure~\ref{fig:phase}) validates Propositions~\ref{prop:rank} and~\ref{prop:nullspace} across an order of magnitude with zero arbitrary cutoffs:
+\begin{enumerate}
+  \item \textbf{Sublinear solvability wedge \& optimization-time gradient (Figure~\ref{fig:phase}A):} Networks fail only inside a narrow upper-left grey \texttt{unsolved} wedge ($H_{\mathrm{solve}} \lesssim 0.2\,|\Qmin|$, reaching $H \approx 20$ at $|\Qmin|=100$), confirming Proposition~\ref{prop:rank}'s sublinear solvability bound; across the solvable plane, $\log_{10}$ steps to $\le 3\%$ word error climb smoothly with $|\Qmin|$ ($\approx 500$ to $\approx 20{,}000$) while speeding up with $H$.
+  \item \textbf{Active-forgetting wedge bounded by $H = |\Qmin|$ (Figure~\ref{fig:phase}B):} Post-peak 1-back decay forms a sharp glowing triangular wedge filling $H_{\mathrm{solve}} < H < |\Qmin|$ and drops to $0.00$ across the $45^\circ$ $H = |\Qmin|$ diagonal, matching Proposition~\ref{prop:nullspace}.
+  \item \textbf{Effective dimensionality flattens in $H$ across $H = |\Qmin|$ (Figure~\ref{fig:phase}C):} $\PR$ is capacity-limited at the left edge, then flattens horizontally in $H$ across $H = |\Qmin|$ and scales vertically solely with $|\Qmin|$ ($\PR \approx 2 \to 22$).
+  \item \textbf{Selective cross-boundary erasure: \texttt{Same-word} vs.\ \texttt{Prev-word 1-back} (Figure~\ref{fig:phase}D--E):} On the exact same raw $0\text{--}1$ scale, same-word 1-back (Figure~\ref{fig:phase}D) stays locked near $0.95\text{--}1.00$ across the entire solvable plane---even deep inside $H < |\Qmin|$---whereas previous-word 1-back (Figure~\ref{fig:phase}E) is selectively erased to $\approx 0$ throughout that exact tight-capacity wedge before jumping sharply to $0.95\text{--}1.00$ across $H = |\Qmin|$. Raw trie decoding (Figure~\ref{fig:phase}F) similarly compresses at tight $H$ and saturates at $1.00$ below the diagonal.
+\end{enumerate}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_h_capacity_phase.jpg}
+  \caption{\textbf{Square $100 \times 100$ linear 2D capacity phase diagram} across 100 artificial prefix-free vocabularies (4 replicates/cell $= 2{,}500$ vanilla SGD runs, 25,000 steps; dashed = $45^\circ$ $H = |\Qmin|$). \textbf{A:} $\log_{10}$ iterations to solve ($\le 3\%$ word error; grey = unsolved). \textbf{B:} Post-peak 1-back decay ($\text{peak}-\text{final}$). \textbf{C:} Effective dimensionality ($\PR$). \textbf{D--E:} Raw chance-corrected 1-back decoding ($0\text{--}1$) split into same-word (\textbf{D}) vs.\ previous-word (\textbf{E}). \textbf{F:} Raw trie-state decoding ($0\text{--}1$).}
+  \label{fig:phase}
+\end{figure}
+
+\section{Related Work, Discussion, and Limitations}
+
+\paragraph{Automata, belief states, and probing in sequence models.} Classic work established that simple recurrent networks internalize finite-state grammars (Cleeremans et al., 1989; Elman, 1990), and predictive-state / $\varepsilon$-machine theory formalizes minimal causal states as the optimal history compression for prediction (Crutchfield \& Young, 1989; Littman et al., 2001). Recent mechanistic interpretability studies show that Transformers linearly represent belief-state geometry in their residual stream (Shai et al., 2024) and learn shallow shortcuts to finite automata (Liu et al., 2023). Our findings add a sharp \emph{capacity-dependent caveat for linear probing}: whenever $H > |\Qmin|$, the predictive-null subspace $\SDFA^\perp$ preserves passive fading echoes of non-minimal history (unmerged prefixes, previous-word tokens, even single-step lexical readouts on short words) even though active dimensionality is allocated exclusively to $\Mmin$. Benchmarking probes jointly against minimal-DFA oracles, trie oracles, and a capacity sweep across $H = |\Qmin|$ cleanly separates active predictive state from passive echoes.
+
+\paragraph{Cognitive and biological connections.} As a motivating connection to biological sequence learning, unsegmented prefix-free streams also model unsupervised statistical word segmentation in humans (Saffran et al., 1996; Aslin et al., 1998; Frank et al., 2010). Our results show that predictive recurrent circuits build an orthogonalized minimal state machine---echoing recent hippocampal recordings showing population decorrelation into orthogonalized state machines during sequence learning (Sun et al., 2025)---surrounded by capacity-limited prefix echoes below the surface.
+
+\paragraph{Limitations and future work.} First, we studied single-layer vanilla Elman RNNs under vanilla SGD to keep the Jacobian and nullspace analysis transparent; extending the controlled cross and $(|\Qmin|, H)$ phase diagram to gated RNNs (GRU/LSTM) and causal Transformers is an immediate next step to see how gating and attention shift the forgetting wedge. Second, discrete noiseless uniform streams omit acoustic variability and Zipfian skew, which naturally generalize minimal DFAs to continuous belief-state manifolds. Third, Proposition~\ref{prop:nullspace} characterizes the $H = |\Qmin|$ linear-span boundary via local Jacobians; deriving a tight non-asymptotic analytical formula for the sublinear solvability curve $H_{\mathrm{solve}}(|\Qmin|) \approx 0.2\,|\Qmin|$ remains open.
+
+\section*{References}
+\small
+\begin{list}{}{\setlength{\leftmargin}{1.5em}\setlength{\itemindent}{-1.5em}\setlength{\itemsep}{3pt}\setlength{\parsep}{0pt}}
+\item Aslin, R.\ N., Saffran, J.\ R., \& Newport, E.\ L.\ (1998). Computation of conditional probability statistics by 8-month-old infants. \emph{Psychological Science}, 9(4), 321--324.
+\item Barak, O.\ (2017). Recurrent neural networks as versatile tools of neuroscience research. \emph{Current Opinion in Neurobiology}, 46, 1--6.
+\item Cleeremans, A., Servan-Schreiber, D., \& McClelland, J.\ L.\ (1989). Finite state automata and simple recurrent networks. \emph{Neural Computation}, 1(3), 372--381.
+\item Crutchfield, J.\ P., \& Young, K.\ (1989). Inferring statistical complexity. \emph{Physical Review Letters}, 63(2), 105--108.
+\item Elman, J.\ L.\ (1990). Finding structure in time. \emph{Cognitive Science}, 14(2), 179--211.
+\item Frank, M.\ C., Goldwater, S., Griffiths, T.\ L., \& Tenenbaum, J.\ B.\ (2010). Modeling human performance in statistical word segmentation. \emph{Cognition}, 117(2), 107--125.
+\item Littman, M.\ L., Sutton, R.\ S., \& Singh, S.\ (2001). Predictive representations of state. \emph{NeurIPS}, 14.
+\item Liu, B., Ash, J.\ T., Goel, S., Krishnamurthy, A., \& Zhang, C.\ (2023). Transformers learn shortcuts to automata. \emph{ICLR}.
+\item Saffran, J.\ R., Aslin, R.\ N., \& Newport, E.\ L.\ (1996). Statistical learning by 8-month-old infants. \emph{Science}, 274(5294), 1926--1928.
+\item Shai, A.\ S., Marzen, S.\ E., Teixeira, L., Oldenziel, A.\ G., \& Riechers, P.\ M.\ (2024). Transformers represent belief state geometry in their residual stream. \emph{NeurIPS}, 37.
+\item Sun, W., Winnubst, J., Natrajan, M., Lai, C., Kajikawa, K., Bast, A., Michaelos, M., Gattoni, R., Stringer, C., Flickinger, D., Fitzgerald, J.\ E., \& Spruston, N.\ (2025). Learning produces an orthogonalized state machine in the hippocampus. \emph{Nature}, 640(8057), 165--175.
+\item Sussillo, D., \& Barak, O.\ (2013). Opening the black box: Low-dimensional dynamics in high-dimensional recurrent neural networks. \emph{Neural Computation}, 25(3), 626--649.
+\item Vyas, S., Golub, M.\ D., Sussillo, D., \& Shenoy, K.\ V.\ (2020). Computation through neural population dynamics. \emph{Annual Review of Neuroscience}, 43, 249--275.
+\end{list}
+
+\clearpage
+\appendix
+\normalsize
+
+\section{Detailed Proofs and Remarks for Propositions 1--3}\label{app:proofs}
+
+\begin{remark}[Nonlinear state packing vs.\ output rank]
+While a linear recurrent system $\mathbf{h}_t = W_{hh}\mathbf{h}_{t-1} + W_{xh}\mathbf{x}_t$ generically requires $H \ge |\Qmin|$ to realize arbitrary finite-state transition graphs, a nonlinear $\tanh$ Elman RNN can pack $|\Qmin|$ distinct transition points inside $H \ll |\Qmin|$ dimensions provided $W_{\mathrm{out}}\mathbf{h}(q) + \mathbf{b}_y$ can still realize the conditional next-symbol log-odds $\log \mathbf{p}^*(q)$. Since $|\Sigma| \le 20$ in our $100 \times 100$ sweep, $r_{\mathrm{out}} \le |\Sigma|-1$, consistent with the observed sublinear solvability boundary $H_{\mathrm{solve}} \lesssim 0.2\,|\Qmin|$ (Figure~\ref{fig:phase}A).
+\end{remark}
+
+\begin{remark}[Mechanism of selective cross-boundary contraction]
+At word completion ($q_t = q_{\mathrm{acc}}$), every completed word must emit the identical uniform distribution $\mathbf{p}^*(q_{\mathrm{acc}})$ over word-starting letters, and all subsequent transitions must be invariant to the previous word. Writing $\mathbf{h}_t = \bar{\mathbf{h}}(q_{\mathrm{acc}}) + \boldsymbol{\delta}_t$ where $\boldsymbol{\delta}_t$ carries the previous word's final letter, the expected excess cross-entropy expands as $\Delta\mathcal{L}_t = \frac{1}{2}\E[\boldsymbol{\delta}_t^\top H_{\mathrm{out}}\boldsymbol{\delta}_t] + O(\|\boldsymbol{\delta}_t\|^3)$ with $H_{\mathrm{out}} = W_{\mathrm{out}}^\top \Sigma_{\mathbf{p}^*(q_{\mathrm{acc}})} W_{\mathrm{out}}$. For $H > |\Qmin|$, SGD can align $\mathrm{row}(W_{\mathrm{out}})$ inside $\SDFA$ so that perturbations $\boldsymbol{\delta}_t \in \ker(W_{\mathrm{out}}) \cap \SDFA^\perp$ incur zero immediate loss (and remain invisible if $J_{t+k}\cdots J_{t+1}\boldsymbol{\delta}_t \in \ker(W_{\mathrm{out}})$). For $H < |\Qmin|$, $\SDFA = \R^H$ generically and no such invariant nullspace exists; SGD must contract $\|J_t \boldsymbol{\delta}_{t-1}\|$ at word boundaries, selectively erasing previous-word 1-back (Figure~\ref{fig:phase}E) while leaving same-word 1-back intact (Figure~\ref{fig:phase}D).
+\end{remark}
+
+\section{Aligned Sequential and Prefix-Condensed Activations}\label{app:acts}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/demo/fig02_dfa_act_prob_c3_v5.jpg}
+  \caption{\textbf{Aligned hidden activations and next-character predictions on the 7-word lexicon} ($H=50$, seed 1, vanilla SGD). \textbf{A:} Sequential stream excerpt above $P(x_{t+1}\mid x_{1:t})$. \textbf{B:} Prefix-condensed activations averaged across all 23 prefixes, revealing minimal-DFA blocks and the shared 7-word boundary probability band.}
+\end{figure}
+
+\section{Controlled DFA-vs-Trie Cross at Tight Capacity ($H = 32$)}\label{app:h32}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_vs_trie_cross_h32.jpg}
+  \caption{\textbf{Controlled 5-vocabulary real-English cross at tighter capacity ($H=32$, 5 vanilla SGD seeds).} Dimensionality remains invariant across a $4\times$ jump in trie size ($\PR = 6.6 \to 5.5 \to 5.3$) while doubling across minimal DFA size ($\PR = 4.6 \to 5.5 \to 9.0$), and full-state trie readout compresses to $0.54$ (\texttt{dfa13\_trie60}) and $0.75$ (\texttt{dfa25\_trie120}) while minimal DFA remains at $1.00$.}
+\end{figure}
+
+\section{Exploratory Synaptic Weight and Digraph-Motif Scaling}\label{app:weights}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/main/fig_weight_matrices_labeled.jpg}
+  \caption{\textbf{Clustered weight matrices and signed weight distributions across minimal DFA size} (50 mixed English vocabularies, $H=100$, seed 1, vanilla SGD).}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/main/fig_weight_motifs_3x4.jpg}
+  \caption{\textbf{Exploratory scaling of synaptic norms, input drive, and recurrent digraph structure} vs.\ minimal DFA size across 50 mixed vocabularies ($H=100$, seed 1, vanilla SGD).}
+\end{figure}
+
+\end{document}

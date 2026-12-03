@@ -294,8 +294,8 @@ def plot_phase_diagram(data: dict) -> None:
                 norm_v = (val - vmin) / max(vmax - vmin, 1e-9)
                 txt_col = "white" if (norm_v < 0.48 if cmap in ("viridis", "magma") else norm_v > 0.55) else "#111"
                 ax.text(j, i, f"{val:.2f}".lstrip("0") if val < 0.995 else "1.0",
-                        ha="center", va="center", fontsize=6.9, color=txt_col, fontweight="medium", zorder=4)
-        ax.plot(diag_x, diag_y, color="#FF3B30", ls="--", lw=2.0, alpha=0.85, zorder=3)
+                        ha="center", va="center", fontsize=6.9, color=txt_col, fontweight="medium")
+        ax.plot(diag_x, diag_y, color="#FF3B30", ls="--", lw=2.1)
         ax.set_xticks(np.arange(len(HS))); ax.set_xticklabels([str(h) for h in HS], fontsize=8.0)
         ax.set_yticks(np.arange(len(RIDS)))
         ax.set_yticklabels([f"{d}" for d in dfa_vals], fontsize=8.8)
@@ -307,7 +307,7 @@ def plot_phase_diagram(data: dict) -> None:
         cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
         cb.ax.tick_params(labelsize=7.8)
 
-    fig.suptitle("Capacity phase diagram across minimal DFA size × hidden size H  (red dashed: H = DFA; 6 mixed English vocabs, 3 vanilla SGD seeds)",
+    fig.suptitle("Comprehensive 2D Capacity Phase Diagram Across Minimal DFA Size × Hidden Size H  (red dashed = H = DFA, vanilla SGD, 3 seeds)",
                  fontsize=10.6, fontweight="bold", y=1.01)
     fig.tight_layout()
     fig.savefig(OUT_FIG, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})

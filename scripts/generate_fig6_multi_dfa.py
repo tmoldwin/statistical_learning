@@ -182,15 +182,14 @@ def main() -> None:
                 label="single step via DFA", zorder=3)
     ax.fill_between(hs_arr, m_dir, m_tri, color=COL_TRIE, alpha=0.12, lw=0)
     ax.axvline(DFA_N, color=COL_DFA, ls=":", lw=1.4, alpha=0.8)
-    ax.text(DFA_N * 1.08, 0.88, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="left")
+    ax.text(DFA_N * 0.92, 0.31, f"DFA = {DFA_N}", color=COL_DFA, fontsize=8.5, fontweight="bold", ha="right")
 
     ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels([str(h) for h in HS])
-    ax.set_ylim(0.22, 1.05); ax.grid(True, alpha=0.22)
+    ax.set_ylim(0.28, 1.05); ax.grid(True, alpha=0.22)
     ax.set_xlabel("hidden size H (capacity)")
     ax.set_ylabel("word-identity decoding\n(chance-corrected)")
     ax.set_title("Words live as trajectories, not single-step clusters", fontsize=10.2, fontweight="bold")
-    ax.legend(fontsize=7.6, ncol=2, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDD",
-              loc="lower right", columnspacing=0.9, handlelength=2.0)
+    ax.legend(fontsize=8.0, frameon=True, facecolor="white", edgecolor="#DDD", loc="lower right")
     ax.text(-0.13, 1.06, "D", transform=ax.transAxes, fontsize=14.0, fontweight="bold")
 
     fig.savefig(OUT_FIG6, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})

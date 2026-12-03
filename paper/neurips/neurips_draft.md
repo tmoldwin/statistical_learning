@@ -51,9 +51,9 @@ Before turning to experiments, three simple observations explain why minimal DFA
 
 We test these ideas across four suites of experiments:
 
-1. **Diagnostic 7-word English lexicon (Figures 1–2, Appendix B):** `ate, cat, hat, plate, plum, slate, slum` (9 minimal DFA states, 23 trie states; $H = 50$, 6 seeds). Used to inspect prefix-averaged activity, surface PCA geometry, and deeper readouts in detail.
-2. **50 mixed-length English vocabularies (Figure 3, Appendix D):** Random draws of 1–25 words of lengths 3–6 from an 80-word English bank (4–49 minimal DFA states, 3–96 trie states; $H = 100$). Maps how learning time, dimensionality, and geometry scale in random vocabularies.
-3. **Controlled 5-vocabulary English cross and capacity sweep (Figures 4–5, Appendix C):** Five 5-letter English vocabularies designed so one arm quadruples minimal DFA size (`13, 25, 49`) at fixed trie size (`60`, 12 words, matched per-character entropy) and the other arm quadruples trie size (`30, 60, 120`, 6 to 27 words) at fixed minimal DFA size (`25`). Trained across 5 seeds at $H = 100$ and $H = 32$. We then hold the central 25-state vocabulary fixed and sweep $H$ from 8 to 128 across 6 seeds with 24 training snapshots.
+1. **Diagnostic 7-word English lexicon (Figures 1–2):** `ate, cat, hat, plate, plum, slate, slum` (9 minimal DFA states, 23 trie states; $H = 50$, 6 seeds). Used to inspect sequential and prefix-averaged activity, surface PCA geometry, and deeper readouts in detail.
+2. **50 mixed-length English vocabularies (Figure 3, Appendix C):** Random draws of 1–25 words of lengths 3–6 from an 80-word English bank (4–49 minimal DFA states, 3–96 trie states; $H = 100$). Maps how learning time, dimensionality, and geometry scale in random vocabularies.
+3. **Controlled 5-vocabulary English cross and capacity sweep (Figures 4–5, Appendix B):** Five 5-letter English vocabularies designed so one arm quadruples minimal DFA size (`13, 25, 49`) at fixed trie size (`60`, 12 words, matched per-character entropy) and the other arm quadruples trie size (`30, 60, 120`, 6 to 27 words) at fixed minimal DFA size (`25`). Trained across 5 seeds at $H = 100$ and $H = 32$. We then hold the central 25-state vocabulary fixed and sweep $H$ from 8 to 128 across 6 seeds with 24 training snapshots.
 4. **Square $100 \times 100$ capacity sweep (Figure 6):** 100 artificial prefix-free vocabularies (lengths 4–6 over a 20-letter alphabet, 4 distinct vocabularies for every minimal DFA size from 4 to 100 in steps of 4) crossed with 25 hidden sizes ($H = 4$ to 100 in steps of 4), totaling 2,500 vanilla SGD runs (25,000 steps each). Artificial prefix-free vocabularies let us scale cleanly to 100 states without English nested-word collisions.
 
 We measure **word accuracy** as the fraction of characters in free-generated rollouts that parse into valid vocabulary words (using $\le 3\%$ word error as our convergence criterion). Effective dimensionality is measured by the participation ratio $\mathrm{PR} = (\sum_i \lambda_i)^2 / \sum_i \lambda_i^2$ and $d_{90}$ (the number of PCs capturing 90% of variance), alongside mean absolute pairwise unit correlation $\langle\lvert r\rvert\rangle$. All linear probes use 3-fold cross-validated $L_2$-regularized logistic regression, reporting chance-corrected accuracy (0 = chance, 1 = perfect). Whenever we ask how much information goes beyond the minimal DFA, we compare against a **DFA oracle** computed by running the same linear probe on one-hot minimal DFA states.
@@ -66,11 +66,11 @@ We measure **word accuracy** as the fraction of characters in free-generated rol
 
 On the 7-word lexicon, next-character prediction rapidly solves the unsegmented stream (**Figure 1C**): validation cross-entropy reaches the theoretical branching floor, free-generation word error drops below 3% within roughly 800 steps, and generated words match the uniform training distribution without dropping any words.
 
-![Prefix tree and minimal DFA of the seven-word lexicon, Elman RNN and BPTT training setup, and unsupervised acquisition](../figures/demo/fig01_dfa_rnn_learning_c3_v3.jpg)
+![Prefix tree, minimal DFA, RNN setup, acquisition, and sequential activations on the 7-word lexicon](../figures/demo/fig01_dfa_rnn_seq_neurips.jpg)
 
-**Figure 1.** Reference automata, model setup, and acquisition on the 7-word English lexicon (`ate, cat, hat, plate, plum, slate, slum`). **A:** Unfolded prefix tree (23 partial words, left) compared to its color-matched minimal DFA (9 states, right), showing suffix merging and the shared word-boundary hub. **B:** Elman RNN and truncated BPTT training setup. **C:** Training/validation cross-entropy, free-generation word error, and total-variation distance from uniform word frequencies over training ($H = 50$, seed 1), with sample output before and after training.
+**Figure 1.** Reference automata, model setup, acquisition, and live predictions on the 7-word English lexicon (`ate, cat, hat, plate, plum, slate, slum`). **A:** Unfolded prefix tree (23 partial words, left) compared to its color-matched minimal DFA (9 states, right), showing suffix merging and the shared word-boundary hub. **B:** Elman RNN and truncated BPTT training setup. **C:** Training/validation cross-entropy, free-generation word error, and total-variation distance from uniform word frequencies over training ($H = 50$, seed 1), with sample output before and after training. **D:** Live hidden activations (top) aligned column-for-column above next-character output probabilities (bottom; red dots = true next letter; character colors = minimal DFA state from **A**).
 
-Averaging hidden activity and output probabilities across all 23 unique partial words reveals how closely the network follows the minimal DFA (**Figure 2A**; sequential stream excerpt in **Appendix B**). Inside deterministic stems, output probability locks near 1.0; at branching prefixes (`pl`, `sl`), probability splits evenly between `a` and `u`; and across all seven completed words—regardless of length—hidden activity and predictions collapse into the same shared boundary pattern, alongside crisp blocks grouping `{p, s}`, `{c, h}`, `{pl, sl}`, `{ca, ha}`, `{pla, sla}`, `{plu, slu}`, and `{at, plat, slat}`.
+Looking at live activity on an unsegmented excerpt (**Figure 1D**) and then averaging hidden activity and predictions across all 23 unique partial words (**Figure 2A**) shows how closely the network tracks the minimal DFA. Inside deterministic stems, output probability locks near 1.0; at branching prefixes (`pl`, `sl`), probability splits evenly between `a` and `u`; and across all seven completed words—regardless of length—hidden activity and predictions collapse into the same shared boundary pattern, alongside crisp blocks grouping `{p, s}`, `{c, h}`, `{pl, sl}`, `{ca, ha}`, `{pla, sla}`, `{plu, slu}`, and `{at, plat, slat}`.
 
 Looking at the prefix-by-prefix correlation matrix and population geometry (**Figure 2B–F**) reveals the split between the high-variance surface and the deeper dimensions:
 
@@ -97,11 +97,11 @@ There is, however, an obvious confound in random vocabularies: minimal DFA size 
 
 ### 3.3 Separating Minimal DFA Size From Trie Size
 
-Our controlled five-vocabulary English cross breaks that confound (**Figure 4** at $H = 100$; full $H = 32$ results in **Appendix C**). Every seed reaches $\le 3\%$ word error on all five vocabularies, and the two axes of the cross separate cleanly:
+Our controlled five-vocabulary English cross breaks that confound (**Figure 4** at $H = 100$; full $H = 32$ results in **Appendix B**). Every seed reaches $\le 3\%$ word error on all five vocabularies, and the two axes of the cross separate cleanly:
 
 - **Dimensionality tracks minimal DFA size, not trie size.** When we hold minimal DFA fixed at 25 and quadruple trie size from 30 to 120 (expanding the vocabulary from 6 words to 27 rhyming words), the PCA variance spectra stay tightly bunched (**Figure 4C**, bottom). At $H = 32$, all three curves sit virtually on top of one another (participation ratio stays around 5–6 and unit correlation stays flat); even at $H = 100$, quadrupling the trie changes effective dimensionality only slightly. By contrast, when we hold trie size fixed at 60 (exact same 12 words of length 5 and identical per-character entropy) and quadruple minimal DFA size from 13 to 49, the PCA spectra fan out widely (**Figure 4C**, top), roughly doubling effective dimensionality at both $H = 100$ and $H = 32$ and driving unit correlations down. Tracking dimensionality over training (**Figure 4B**) shows that every network first compresses from random initialization down to a few dimensions and then expands to the dimension demanded by its minimal DFA.
 - **Training speed slows with *both* minimal DFA size and trie size.** Unlike dimensionality, convergence time slows substantially along both arms (**Figure 4A**): roughly 2–3× slower when quadrupling minimal DFA size, and 2.5–4× slower when quadrupling trie size. Intuitively, larger DFAs force the network to carve out and separate more predictive states, whereas larger tries at fixed DFA make individual words rarer and force the network to route more distinct word-initial letters into the same 25 states—taking longer to learn without needing extra population dimensions.
-- **Surface vs. deeper PCs.** Across all five vocabularies, minimal DFA decoding hits 1.00 within the top 3–5 PCs (**Figure 4D**), while trie decoding lags well behind and drops further when hidden capacity shrinks from $H = 100$ to $H = 32$ (**Appendix C**).
+- **Surface vs. deeper PCs.** Across all five vocabularies, minimal DFA decoding hits 1.00 within the top 3–5 PCs (**Figure 4D**), while trie decoding lags well behind and drops further when hidden capacity shrinks from $H = 100$ to $H = 32$ (**Appendix B**).
 
 ![Controlled real-English cross at H=100 showing learning curves, dimensionality over training, PCA spectrum, and surface vs deeper PCs](../figures/compare/fig_dfa_vs_trie_cross_h100.jpg)
 
@@ -207,28 +207,20 @@ For any within-word target $Y_t$, define the DFA oracle $A_{\mathrm{DFA}}(Y) = \
 
 ---
 
-### Appendix B. Full Sequential Stream Activations on the 7-Word Lexicon
-
-![Full-width sequential and prefix-condensed hidden activations and next-character predictions on the seven-word lexicon](../figures/demo/fig02_dfa_act_prob_c3_v5.jpg)
-
-**Figure B1.** Full sequential stream excerpt (top) alongside prefix-condensed hidden activations and next-character probabilities (bottom) on the 7-word diagnostic lexicon ($H = 50$, seed 1).
-
----
-
-### Appendix C. Controlled DFA-vs-Trie Cross at Tight Capacity ($H = 32$)
+### Appendix B. Controlled DFA-vs-Trie Cross at Tight Capacity ($H = 32$)
 
 ![Controlled real-English cross at H=32 showing identical dimensionality invariance to Trie and stronger Trie compression](../figures/compare/fig_dfa_vs_trie_cross_h32.jpg)
 
-**Figure C1.** Controlled 5-vocabulary English cross at tighter capacity ($H = 32$, 5 seeds). Effective dimensionality stays invariant across a 4× jump in trie size (`PR = 6.6 → 5.5 → 5.3`) while doubling across minimal DFA size (`PR = 4.6 → 5.5 → 9.0`), and full-state trie readout drops to `0.54` (`dfa13_trie60`) and `0.75` (`dfa25_trie120`) while minimal DFA stays at `1.00`.
+**Figure B1.** Controlled 5-vocabulary English cross at tighter capacity ($H = 32$, 5 seeds). Effective dimensionality stays invariant across a 4× jump in trie size (`PR = 6.6 → 5.5 → 5.3`) while doubling across minimal DFA size (`PR = 4.6 → 5.5 → 9.0`), and full-state trie readout drops to `0.54` (`dfa13_trie60`) and `0.75` (`dfa25_trie120`) while minimal DFA stays at `1.00`.
 
 ---
 
-### Appendix D. Exploratory Synaptic Weight and Digraph-Motif Scaling
+### Appendix C. Exploratory Synaptic Weight and Digraph-Motif Scaling
 
 ![Clustered weight matrices and signed weight distributions across DFA size](../figures/main/fig_weight_matrices_labeled.jpg)
 
-**Figure D1.** Input ($W_{xh}$) and recurrent ($W_{hh}$) weight matrices and signed weight densities across minimal DFA size (50 mixed English vocabularies, $H = 100$, seed 1).
+**Figure C1.** Input ($W_{xh}$) and recurrent ($W_{hh}$) weight matrices and signed weight densities across minimal DFA size (50 mixed English vocabularies, $H = 100$, seed 1).
 
 ![Quantitative scaling of weight norms, graph structure, dyad motifs, and triad motifs vs minimal DFA size](../figures/main/fig_weight_motifs_3x4.jpg)
 
-**Figure D2.** Exploratory scaling of Frobenius norms, input-drive fraction, top-1 letter mass, global edge density, shortest path length, and density-matched ($q = 0.75$) recurrent dyad/triad motifs across minimal DFA size (50 mixed vocabularies, $H = 100$, seed 1).
+**Figure C2.** Exploratory scaling of Frobenius norms, input-drive fraction, top-1 letter mass, global edge density, shortest path length, and density-matched ($q = 0.75$) recurrent dyad/triad motifs across minimal DFA size (50 mixed vocabularies, $H = 100$, seed 1).

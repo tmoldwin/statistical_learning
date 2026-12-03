@@ -1,0 +1,301 @@
+"""Generate compact, high-legibility combined Figure 2 for the NeurIPS manuscript,
+merging prefix-condensed activations/predictions with the 23x23 prefix correlation
+matrix, 2D PCA, closed-loop trajectories, cosine alignment, and linear decoding.
+
+Layout (3 rows x 2 cols, large axis labels for 5.5in NeurIPS column):
+  A (row 0, col 0): Prefix-condensed hidden activations & P(next) (23 prefixes)
+  B (row 0, col 1): 23x23 prefix-by-prefix Pearson correlation matrix
+  C (row 1, col 0): 2D PCA surface geometry (colored by minimal DFA)
+  D (row 1, col 1): Closed-loop word trajectories in the same PCA plane (+ inset)
+  E (row 2, col 0): Single-timestep cosine similarity (prefix vs. minimal DFA)
+  F (row 2, col 1): Linear decoding (top-k PCs vs. random k units + DFA oracle)
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+import numpy as np
+from sklearn.decomposition import PCA
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "scripts")]
+
+import generate_fig2_fig3_clean as g23  # noqa: E402
+from generate_fig3_v6_with_trajs import (  # noqa: E402
+    COL_DFA,
+    COL_TRIE,
+    closed_loop_rollout_words,
+    parse_word_spans,
+    trajectory_cosine_same_diff,
+)
+from trie_oracle import empirical_oracle_cc, sample_labels  # noqa: E402
+
+OUT_FIG = REPO / "paper" / "figures" / "demo" / "fig02_combined_7word_neurips.jpg"
+
+
+def main() -> None:
+    D = g23.compute_shared_data()
+    npz, dfa = D["npz"], D["dfa"]
+    state_to_color = D["state_to_color"]
+    uniq_p, cond_h, cond_p, cond_dfa = D["uniq_p"], D["cond_h"], D["cond_p"], D["cond_dfa"]
+    p_order, u_order = D["p_order"], D["u_order"]
+    chars = D["chars"]
+    hs_all, lbl_all, summary = D["hs_all"], D["lbl_all"], D["summary"]
+
+    ord_p = [uniq_p[i] for i in p_order]
+    ord_st = [cond_dfa[i] for i in p_order]
+
+    plt.rcParams.update({
+        "font.family": "DejaVu Sans",
+        "font.size": 10.5,
+        "axes.linewidth": 1.0,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    })
+
+    fig = plt.figure(figsize=(11.4, 11.8), facecolor="white")
+    outer = gridspec.GridSpec(
+        3, 2,
+        height_ratios=[1.25, 0.92, 0.85],
+        left=0.075, right=0.955, top=0.965, bottom=0.055,
+        wspace=0.33, hspace=0.36,
+    )
+
+    # ---- Panel A (Row 0, Col 0): Prefix-condensed activations (top) & P(next) (bottom) ----
+    gsA = gridspec.GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[0, 0], height_ratios=[1.55, 1.0], hspace=0.07)
+    axA1 = fig.add_subplot(gsA[0])
+    axA2 = fig.add_subplot(gsA[1])
+    for ax in (axA1, axA2):
+        ax.spines["top"].set_visible(True)
+        ax.spines["right"].set_visible(True)
+
+    imA1 = axA1.imshow(cond_h[p_order][:, u_order].T, aspect="auto", cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest")
+    axA1.set_title("Prefix activations & predictions", fontsize=11.5, fontweight="bold", pad=8)
+    axA1.set_ylabel("hidden units", fontsize=10.8)
+    axA1.set_xticks([])
+    axA1.set_yticks([0, 24, 49])
+    axA1.tick_params(axis="y", labelsize=9.8)
+
+    imA2 = axA2.imshow(cond_p[p_order].T, aspect="auto", cmap="viridis", vmin=0, vmax=1, interpolation="nearest")
+    axA2.set_ylabel("P(next)", fontsize=10.8)
+    axA2.set_yticks(np.arange(len(chars)))
+    axA2.set_yticklabels(chars, fontsize=9.2, fontweight="bold")
+    axA2.set_xticks(np.arange(len(ord_p)))
+    axA2.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.8, fontweight="bold")
+    for tk, st in zip(axA2.get_xticklabels(), ord_st):
+        tk.set_color(state_to_color[st])
+
+    # Crisp colorbars tucked right beside Panel A
+    posA1 = axA1.get_position()
+    posA2 = axA2.get_position()
+    cbA1 = fig.colorbar(imA1, cax=fig.add_axes([posA1.x1 + 0.008, posA1.y0, 0.012, posA1.height]))
+    cbA1.set_label("tanh", fontsize=9.5)
+    cbA1.set_ticks([-1, 0, 1])
+    cbA1.ax.tick_params(labelsize=8.8)
+
+    cbA2 = fig.colorbar(imA2, cax=fig.add_axes([posA2.x1 + 0.008, posA2.y0, 0.012, posA2.height]))
+    cbA2.set_label("prob", fontsize=9.5)
+    cbA2.set_ticks([0, 0.5, 1])
+    cbA2.ax.tick_params(labelsize=8.8)
+
+    axA1.text(-0.16, 1.11, "A", transform=axA1.transAxes, fontsize=16, fontweight="bold")
+
+    # ---- Panel B (Row 0, Col 1): 23x23 Prefix correlation matrix ----
+    axB = fig.add_subplot(outer[0, 1])
+    axB.spines["top"].set_visible(True)
+    axB.spines["right"].set_visible(True)
+    C_mat = np.corrcoef(cond_h[p_order])
+    imB = axB.imshow(C_mat, cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest", aspect="auto")
+    axB.set_xticks(np.arange(len(ord_p)))
+    axB.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.8, fontweight="bold")
+    axB.set_yticks(np.arange(len(ord_p)))
+    axB.set_yticklabels(ord_p, fontsize=8.8, fontweight="bold")
+    for tk, st in zip(axB.get_xticklabels(), ord_st):
+        tk.set_color(state_to_color[st])
+    for tk, st in zip(axB.get_yticklabels(), ord_st):
+        tk.set_color(state_to_color[st])
+    axB.set_title("Prefix correlation matrix (23 prefixes)", fontsize=11.5, fontweight="bold", pad=8)
+    posB = axB.get_position()
+    cbB = fig.colorbar(imB, cax=fig.add_axes([posB.x1 + 0.008, posB.y0, 0.012, posB.height]))
+    cbB.set_label("Pearson r", fontsize=9.8)
+    cbB.set_ticks([-1, -0.5, 0, 0.5, 1])
+    cbB.ax.tick_params(labelsize=8.8)
+    axB.text(-0.18, 1.07, "B", transform=axB.transAxes, fontsize=16, fontweight="bold")
+
+    # ---- Panel C (Row 1, Col 0): 2D PCA surface geometry ----
+    axC = fig.add_subplot(outer[1, 0])
+    pca = PCA(n_components=2).fit(cond_h)
+    pts = pca.transform(cond_h)
+    evr = 100.0 * pca.explained_variance_ratio_
+    x_min, x_max = pts[:, 0].min(), pts[:, 0].max()
+    y_min, y_max = pts[:, 1].min(), pts[:, 1].max()
+    xlim = (x_min - 0.25 * (x_max - x_min), x_max + 0.25 * (x_max - x_min))
+    ylim = (y_min - 0.25 * (y_max - y_min), y_max + 0.25 * (y_max - y_min))
+    anchors_norm = np.column_stack([(pts[:, 0] - xlim[0]) / (xlim[1] - xlim[0]),
+                                    (pts[:, 1] - ylim[0]) / (ylim[1] - ylim[0])])
+    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.036, box_h=0.090, n_iters=700)
+    lbl_xy = np.column_stack([xlim[0] + lbl_norm[:, 0] * (xlim[1] - xlim[0]),
+                              ylim[0] + lbl_norm[:, 1] * (ylim[1] - ylim[0])])
+    word_set = set(g23.g3.WORDS)
+    for i, p in enumerate(uniq_p):
+        col = state_to_color[cond_dfa[i]]
+        is_w = p in word_set
+        axC.scatter(pts[i, 0], pts[i, 1], s=52 if is_w else 40, color=col, edgecolors="#222", lw=0.8, zorder=4)
+        axC.annotate(
+            p, xy=(pts[i, 0], pts[i, 1]), xytext=(lbl_xy[i, 0], lbl_xy[i, 1]),
+            fontsize=8.8, fontweight="bold" if is_w else "normal", color="#111",
+            ha="center", va="center",
+            bbox=dict(boxstyle="round,pad=0.13", fc="white", ec=col, lw=1.0, alpha=0.95),
+            arrowprops=dict(arrowstyle="-", color="#8c929a", lw=0.75, shrinkA=2, shrinkB=3),
+            zorder=5,
+        )
+    axC.set_title("Surface geometry (2D PCA, minimal DFA)", fontsize=11.2, fontweight="bold", pad=7)
+    axC.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.8)
+    axC.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.8)
+    axC.tick_params(labelsize=9.8)
+    axC.set_xlim(xlim); axC.set_ylim(ylim); axC.grid(True, linestyle=":", alpha=0.28)
+    axC.text(-0.16, 1.07, "C", transform=axC.transAxes, fontsize=16, fontweight="bold")
+
+    # ---- Panel D (Row 1, Col 1): Closed-loop word trajectories ----
+    axD = fig.add_subplot(outer[1, 1])
+    hs_cl, stream_cl = closed_loop_rollout_words(npz, n_steps=160, burn=80, seed=7)
+    pts_cl = pca.transform(hs_cl)
+    spans = parse_word_spans(stream_cl, list(g23.g3.WORDS))
+    word_colors = {
+        "ate": "#1f77b4", "cat": "#ff7f0e", "hat": "#2ca02c",
+        "plate": "#d62728", "plum": "#9467bd", "slate": "#8c564b", "slum": "#e377c2",
+    }
+    for k, (i0, i1, w) in enumerate(spans):
+        col_w = word_colors[w]
+        for j in range((i1 - i0) - 1):
+            axD.annotate(
+                "", xy=(pts_cl[i0 + j + 1, 0], pts_cl[i0 + j + 1, 1]),
+                xytext=(pts_cl[i0 + j, 0], pts_cl[i0 + j, 1]),
+                arrowprops=dict(arrowstyle="-|>", color=col_w, lw=1.4, alpha=0.74, mutation_scale=13),
+                zorder=3,
+            )
+        if k + 1 < len(spans) and spans[k + 1][0] == i1:
+            axD.plot([pts_cl[i1 - 1, 0], pts_cl[i1, 0]], [pts_cl[i1 - 1, 1], pts_cl[i1, 1]],
+                     color="#888888", ls=":", lw=0.9, alpha=0.45, zorder=2)
+
+    end_idx = [i1 - 1 for _, i1, _ in spans]
+    axD.scatter(pts_cl[end_idx, 0], pts_cl[end_idx, 1], s=28, color="#004D40", edgecolors="white", lw=0.4, zorder=5)
+
+    hs_cl_long, stream_long = closed_loop_rollout_words(npz, n_steps=600, burn=80, seed=19)
+    spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
+    sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
+    ax_in = axD.inset_axes([0.72, 0.67, 0.26, 0.29])
+    ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.58, capsize=2.2, edgecolor="#222", lw=0.6)
+    ax_in.set_xticks([0, 1]); ax_in.set_xticklabels(["same", "diff"], fontsize=8.0)
+    ax_in.set_ylim(0, 1.18); ax_in.set_yticks([0, 1.0]); ax_in.tick_params(axis="y", labelsize=7.8)
+    ax_in.set_title("traj. cos", fontsize=8.2, pad=2.0)
+    ax_in.spines["top"].set_visible(False); ax_in.spines["right"].set_visible(False)
+
+    axD.set_title("Closed-loop word trajectories", fontsize=11.2, fontweight="bold", pad=7)
+    axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.8)
+    axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.8)
+    axD.tick_params(labelsize=9.8)
+    axD.set_xlim(xlim); axD.set_ylim(ylim); axD.grid(True, linestyle=":", alpha=0.28)
+    axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.0, label=w) for w in g23.g3.WORDS],
+               loc="upper left", ncol=2, frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0,
+               handlelength=1.2, columnspacing=0.8, borderpad=0.35)
+    axD.text(-0.18, 1.07, "D", transform=axD.transAxes, fontsize=16, fontweight="bold")
+
+    # ---- Panel E (Row 2, Col 0): Single-timestep cosine alignment ----
+    axE = fig.add_subplot(outer[2, 0])
+    hs_t = hs_all[:600]
+    u_t = hs_t / (np.linalg.norm(hs_t, axis=1, keepdims=True) + 1e-12)
+    C_t = u_t @ u_t.T
+    iu_t, ju_t = np.triu_indices(len(hs_t), k=1)
+    pref_arr = np.array(lbl_all["prefix"][:600])
+    dfa_arr = np.array(lbl_all["dfa"][:600])
+    same_p = pref_arr[iu_t] == pref_arr[ju_t]
+    same_d = dfa_arr[iu_t] == dfa_arr[ju_t]
+    rng_sh = np.random.default_rng(0)
+
+    bars = [
+        ("prefix (trie)\nexact repeats", COL_TRIE, same_p, ~same_p, pref_arr),
+        ("minimal DFA\ndistinct prefixes", COL_DFA, same_d & (~same_p), ~same_d, dfa_arr),
+    ]
+    bw = 0.24
+    for i, (_, col, w_mask, b_mask, arr) in enumerate(bars):
+        w_val = float(C_t[iu_t[w_mask], ju_t[w_mask]].mean())
+        b_val = float(C_t[iu_t[b_mask], ju_t[b_mask]].mean())
+        sh_vals = [float(C_t[iu_t[(p := rng_sh.permutation(arr))[iu_t] == p[ju_t]],
+                             ju_t[p[iu_t] == p[ju_t]]].mean()) for _ in range(30)]
+        s_val = float(np.mean(sh_vals))
+        axE.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor=col, lw=0.6, zorder=3)
+        axE.bar(i, b_val, width=bw, color=col, alpha=0.42, edgecolor=col, lw=0.6, zorder=3)
+        axE.bar(i + bw, s_val, width=bw, color=col, alpha=0.18, edgecolor=col, lw=0.7, hatch="//", zorder=3)
+        axE.text(i - bw, w_val + 0.025, f"{w_val:.2f}", ha="center", va="bottom", fontsize=9.8, fontweight="bold", color=col)
+        axE.text(i, b_val + 0.025, f"{b_val:.2f}", ha="center", va="bottom", fontsize=9.4, color="#444444")
+    axE.axhline(0.0, color="#666666", lw=0.8)
+    axE.set_xticks([0, 1]); axE.set_xticklabels([b[0] for b in bars], fontsize=10.4)
+    axE.set_ylabel("Cosine similarity", fontsize=10.8)
+    axE.tick_params(axis="y", labelsize=9.8)
+    axE.set_ylim(-0.10, 1.12); axE.grid(True, axis="y", alpha=0.22)
+    axE.set_title("Single-timestep population alignment", fontsize=11.2, fontweight="bold", pad=7)
+    axE.legend(handles=[
+        Patch(facecolor="#444444", alpha=0.95, edgecolor="#444444", label="within"),
+        Patch(facecolor="#444444", alpha=0.42, edgecolor="#444444", label="between"),
+        Patch(facecolor="#444444", alpha=0.18, edgecolor="#444444", hatch="//", label="shuffle"),
+    ], loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=9.2)
+    axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
+
+    # ---- Panel F (Row 2, Col 1): Linear decoding ----
+    axF = fig.add_subplot(outer[2, 1])
+    dec1 = summary["1"]["decoding"]
+    _lab = sample_labels(list(g23.g3.WORDS), n_steps=2000, burn=200, seed=42, dfa_obj=dfa)
+    _lab = {f: v[:600] for f, v in _lab.items()}
+    dfa_oracle_for_prefix = empirical_oracle_cc(_lab["dfa"], _lab["prefix"])
+
+    ks = np.arange(1, 21)
+    x_full = 23.8
+    axF.axhline(dfa_oracle_for_prefix, color=COL_TRIE, ls=":", lw=1.4, alpha=0.85, zorder=2)
+
+    for f, col_c in (("dfa", COL_DFA), ("prefix", COL_TRIE)):
+        fd = dec1[f]
+        ch = float(fd["null_chance"])
+        ym_pc = (np.asarray(fd["by_k"], float)[:20] - ch) / (1.0 - ch)
+        fm_pc = (float(fd["full_hidden"]) - ch) / (1.0 - ch)
+        axF.plot(ks, ym_pc, color=col_c, lw=2.5, ls="-", zorder=5)
+        axF.plot([20, x_full], [ym_pc[-1], fm_pc], color=col_c, ls=":", lw=1.1, alpha=0.65, zorder=3)
+        axF.scatter([x_full], [fm_pc], marker="*", s=130, color=col_c, edgecolors="white", linewidths=0.4, zorder=6)
+
+        ym_u = (np.asarray(fd["by_k_neurons"], float)[:20] - ch) / (1.0 - ch)
+        ys_u = np.asarray(fd["by_k_neurons_std"], float)[:20] / (1.0 - ch)
+        axF.fill_between(ks, np.clip(ym_u - ys_u, 0, 1.02), np.clip(ym_u + ys_u, 0, 1.02), color=col_c, alpha=0.14, zorder=2)
+        axF.plot(ks, ym_u, color=col_c, lw=2.0, ls="--", alpha=0.88, zorder=4)
+
+    axF.axvline(21.9, color="#DDDDDD", lw=4.0, zorder=1)
+    axF.text(21.9, -0.02, "//", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#555555", clip_on=False)
+    axF.set_xticks([1, 5, 10, 15, 20, x_full])
+    axF.set_xticklabels(["1", "5", "10", "15", "20", "50"], fontsize=9.8)
+    axF.tick_params(axis="y", labelsize=9.8)
+    axF.set_xlim(1, 25.3); axF.set_ylim(0.0, 1.06); axF.grid(True, alpha=0.24)
+    axF.set_xlabel("# PCs or random units  |  ★ = full (50)", fontsize=10.8)
+    axF.set_ylabel("decoding (chance-corr.)", fontsize=10.8)
+    axF.set_title("Linear decoding: top-k PCs vs. random units", fontsize=11.2, fontweight="bold", pad=7)
+    axF.legend(handles=[
+        Line2D([0], [0], color=COL_DFA, lw=2.5, label="minimal DFA"),
+        Line2D([0], [0], color=COL_TRIE, lw=2.5, label="prefix (trie)"),
+        Line2D([0], [0], color="#444444", lw=2.2, ls="-", label="top-k PCs"),
+        Line2D([0], [0], color="#444444", lw=1.9, ls="--", label="random k units"),
+        Line2D([0], [0], color=COL_TRIE, lw=1.4, ls=":", label=f"DFA oracle ({dfa_oracle_for_prefix:.2f})"),
+    ], loc="lower right", ncol=2, frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4, columnspacing=0.9)
+    axF.text(-0.18, 1.07, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
+
+    fig.savefig(OUT_FIG, dpi=220, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
+    plt.close(fig)
+    print(f"Saved {OUT_FIG}")
+
+
+if __name__ == "__main__":
+    main()

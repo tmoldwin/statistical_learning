@@ -28,6 +28,7 @@ from fig_overlap_check import report_overlaps  # noqa: E402
 RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
 FIG_DIR = REPO / "paper" / "figures" / "compare"
 OUT4 = FIG_DIR / "fig_capacity_dfa_h.jpg"           # learning time, dimensionality, cosine
+OUT4T = FIG_DIR / "fig_training_dfa_h.jpg"           # the same quantities over training
 OUT5 = FIG_DIR / "fig_trie_lookback_dfa_h.jpg"      # tries, lookback, forgetting, word readout
 
 RC = {"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False}
@@ -327,7 +328,7 @@ def heat_inset(fig, ax, d, G, cmap, pos, lo=None, hi=None, diag_col=DIAG, fmt="{
     return ins
 
 
-def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
+def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     A = arrays(d)
     runs = A["runs"]
     it = np.array([np.log10(r["iters_to_solve"]) if r["iters_to_solve"] else np.nan for r in runs])
@@ -335,10 +336,17 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     cw = np.array([F(r, "cos_within") for r in runs]); cb = np.array([F(r, "cos_between") for r in runs])
 
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(21, 17), facecolor="white", layout="constrained")
-    sf = fig.subfigures(3, 1, height_ratios=[1, 0.9, 0.8], hspace=0.03)
-    a1 = list(sf[0].subplots(1, 4))
-    a2 = list(sf[1].subplots(1, 4)); a3 = list(sf[2].subplots(1, 4))
+    fig = plt.figure(figsize=(17, 17), facecolor="white", layout="constrained")
+    sf = fig.subfigures(3, 1, height_ratios=[1, 1, 0.85], hspace=0.03)
+    r1 = list(sf[0].subplots(1, 3)); r2 = list(sf[1].subplots(1, 3))
+    a1 = r1 + [r2[0]]                                       # final values vs DFA size (green = H)
+    a3r = [r2[1], r2[2]]                                    # state-centroid directions + spectrum
+    a3 = list(sf[2].subplots(1, 3))                         # row 3: hidden-state rasters
+    # over-training panels go to their own figure (blue = DFA)
+    fig_t = plt.figure(figsize=(17, 11.2), facecolor="white", layout="constrained")
+    T_ = fig_t.subplots(2, 3)
+    a2 = [T_[0, 0], T_[1, 0], T_[1, 1], T_[1, 2]]
+    a4 = [a1[3], a2[3], a3r[0], a2[2]]
 
     ax = a1[0]
     h_curves(ax, A, it, fig=fig, cbar=False)
@@ -352,11 +360,8 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     ax = a1[1]; h_curves(ax, A, pr, fig=fig, cbar=False); ax.set_ylabel("d90 (PCs for 90% variance)")
     ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.2)
     heat_inset(fig, ax, d, make_grid(d, lambda r: F(r, "d90")), "cividis", [0.14, 0.62, 0.28, 0.28])
-    ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=False); ax.set_ylabel("mean single-unit SI (DFA state)")
+    ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=True); ax.set_ylabel("mean single-unit SI (DFA state)")
     ax.set_title("Single-unit selectivity", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.2)
-    ax = a1[3]; h_curves(ax, A, cw - cb, fig=fig)
-    ax.axhline(0, color="#666", lw=0.8); ax.set_ylim(-0.1, 1.3); ax.set_ylabel("Δcos (within − between DFA state)")
-    ax.set_title("DFA-state alignment", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
     a1[0].text(0.02, 0.98, "red dashed: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=10.5, fontweight="bold", color=DIAG)
 
     # ---- row 3: training dynamics and spectra, coloured by DFA/H
@@ -365,20 +370,48 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     ax = a2[0]; dfa_lines(ax, A, lambda r: r["err_curve"], ev)
     ax.set_xscale("log"); ax.set_xlim(100, d["total_steps"]); ax.set_ylim(-0.02, 1.02)
     ax.axhline(0.03, color="#777", ls="--", lw=1); ax.set_xlabel("training iteration"); ax.set_ylabel("word error (free generation)")
-    label(ax, "E", x=-0.25)
-    ax = a2[1]; dfa_lines(ax, A, lambda r: r["ce_curve"], ev)
-    ax.set_xscale("log"); ax.set_xlim(100, d["total_steps"]); ax.set_xlabel("training iteration")
-    ax.set_ylabel("validation CE (nats / char)"); label(ax, "F", x=-0.25)
-    ax = a2[2]; dfa_lines(ax, A, lambda r: [s["d90"] for s in r["snaps"]], sn)
+    ax.set_title("Word error", fontsize=10.6, fontweight="bold"); label(ax, "A", x=-0.25)
+    ax = a2[1]; dfa_lines(ax, A, lambda r: [s["d90"] for s in r["snaps"]], sn)
     ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_xlabel("training iteration")
-    ax.set_ylabel("d90 (PCs for 90% variance)"); label(ax, "G", x=-0.25)
-    ax = a2[3]
+    ax.set_ylabel("d90 (PCs for 90% variance)"); ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.25)
+    ax = a3r[1]
     # PCs beyond H carry exactly zero variance, so pad to 20 with zeros
     pad20 = lambda r: (list((r.get("final") or {}).get("ev_pct") or [])[:20] + [0.0] * 20)[:20]         if (r.get("final") or {}).get("ev_pct") else []
     dfa_lines(ax, A, pad20, lambda n: np.arange(1, n + 1))
     ax.set_xlim(1, 20); ax.set_xticks([1, 5, 10, 15, 20]); ax.set_xlabel("PC index"); ax.set_ylabel("% variance explained")
-    label(ax, "H", x=-0.25)
-    dfa_cbar(fig, a2[3])
+    label(ax, "F", x=-0.25)
+    dfa_cbar(fig, a3r[1])
+
+    # ---- row 3: DFA-state geometry (within-state cosine, directions used by state centroids)
+    cgp = RICH / "centroid_geom.json"
+    cg = json.loads(cgp.read_text(encoding="utf-8")) if cgp.exists() else {}
+    get_w = lambda r: [s_["cos_within"] for s_ in r["snaps"]]
+    get_p = lambda r: cg.get(r["_key"], {}).get("pr_norm", [])
+    pn = np.array([(get_p(r) or [np.nan])[-1] for r in runs], float)
+    ylw = "mean-centred cosine, same DFA state"
+    ylp = "directions used by state centroids" + chr(10) + "(PR / min(K−1, H))"
+    ax = a4[0]; h_curves(ax, A, cw, fig=fig, cbar=False); ax.set_ylim(0, 1.05); ax.set_ylabel(ylw)
+    ax.set_title("Prefixes merge within DFA states", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
+    ax = a4[1]; dfa_lines(ax, A, get_w, sn); ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.05)
+    ax.set_xlabel("training iteration"); ax.set_ylabel(ylw); ax.grid(True, alpha=0.22); ax.set_title("Prefixes merge within DFA states", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
+    dfa_cbar(fig_t, a4[1])
+    ax = a4[2]; h_curves(ax, A, pn, fig=fig, cbar=False); ax.set_ylim(0, 1.0); ax.set_ylabel(ylp)
+    ax.set_title("Directions used by DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
+    ax = a4[3]; dfa_lines(ax, A, get_p, sn); ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.0)
+    ax.set_xlabel("training iteration"); ax.set_ylabel(ylp); ax.grid(True, alpha=0.22); ax.set_title("DFA states collapse, then spread out", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.25)
+
+    # training figure, top row: DFA-state decoding and single-unit selectivity over training
+    ax = T_[0, 1]; dfa_lines(ax, A, lambda r: [s_["dfa"] for s_ in r["snaps"]], sn)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.02, 1.02); ax.grid(True, alpha=0.22)
+    ax.set_xlabel("training iteration"); ax.set_ylabel("DFA-state decoding (chance-corr.)")
+    ax.set_title("DFA-state decoding", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.25)
+    sip = RICH / "unit_si_snaps.json"
+    sis = json.loads(sip.read_text(encoding="utf-8")) if sip.exists() else {}
+    ax = T_[0, 2]; dfa_lines(ax, A, lambda r: sis.get(r["_key"], []), sn)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.grid(True, alpha=0.22)
+    ax.set_xlabel("training iteration"); ax.set_ylabel("mean single-unit SI (DFA state)")
+    ax.set_title("Single-unit selectivity", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.25)
+    dfa_cbar(fig_t, T_[0, 2])
 
     # ---- row 4: hidden-state rasters at fixed H, increasing DFA
     for k, (ax, dv) in enumerate(zip(a3, raster_dfa)):
@@ -398,7 +431,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
                       f"d90 = {F(r, 'd90'):.0f},  SI = {F(r, 'si_dfa'):.2f}", fontsize=9.6)
         if k == 0:
             ax.set_ylabel("hidden units (sorted by PC1)", fontsize=9)
-            label(ax, "I", x=-0.12)
+            label(ax, "G", x=-0.12)
     a3[0].set_title("Hidden-state activity over 120 characters (final weights)", loc="left", fontsize=10.6,
                     fontweight="bold")
 
@@ -407,6 +440,9 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     report_overlaps(fig)
     fig.savefig(OUT4, dpi=200, bbox_inches="tight", pad_inches=0.12, pil_kwargs={"quality": 95})
     plt.close(fig); print("Saved", OUT4)
+    report_overlaps(fig_t)
+    fig_t.savefig(OUT4T, dpi=200, bbox_inches="tight", pad_inches=0.12, pil_kwargs={"quality": 95})
+    plt.close(fig_t); print("Saved", OUT4T)
 
 
 # ------------------------------------------------------------------ Fig 5: tries and lookback

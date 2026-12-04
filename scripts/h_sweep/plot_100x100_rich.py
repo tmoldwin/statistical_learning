@@ -198,6 +198,7 @@ def h_col(v):
 def h_curves(ax, A, y, fig=None, cbar=True):
     """One line per hidden size H vs DFA size (median over reps, finished runs); dot marks DFA = H."""
     m0 = np.isfinite(y) & A["solved"]
+    diag = []
     for hv in sorted(set(A["H"].astype(int))):
         m = m0 & (A["H"] == hv)
         if m.sum() < 2:
@@ -207,6 +208,11 @@ def h_curves(ax, A, y, fig=None, cbar=True):
         ax.plot(ds, mu, "-", color=h_col(hv), lw=1.3, alpha=0.9)
         if hv in ds:
             ax.plot([hv], [mu[list(ds).index(hv)]], "o", color=DIAG, ms=3.2, mec="none", zorder=5)
+            diag.append((hv, mu[list(ds).index(hv)]))
+    if diag:
+        import matplotlib.patheffects as pe
+        ax.plot(*zip(*sorted(diag)), "--o", color=DIAG, lw=2.6, ms=5, mec="white", mew=0.8, zorder=6,
+                path_effects=[pe.Stroke(linewidth=4.2, foreground="white"), pe.Normal()])
     ax.set_xlim(0, 104); ax.set_xticks([8, 20, 40, 60, 80, 100]); ax.set_xlabel("minimal DFA states")
     ax.grid(True, alpha=0.22)
     if cbar and fig is not None:
@@ -344,7 +350,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     ax = a1[3]; h_curves(ax, A, cw - cb, fig=fig)
     ax.axhline(0, color="#666", lw=0.8); ax.set_ylim(-0.1, 1.3); ax.set_ylabel("Δcos (within − between DFA state)")
     ax.set_title("DFA-state alignment", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
-    a1[0].text(0.02, 0.98, "red dot: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=9, color=DIAG)
+    a1[0].text(0.02, 0.98, "red dashed: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=10.5, fontweight="bold", color=DIAG)
 
     # ---- row 3: training dynamics and spectra, coloured by DFA/H
     ev = lambda n: np.maximum(np.arange(n) * d["eval_every"], 100)

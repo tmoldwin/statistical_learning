@@ -332,7 +332,11 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     A = arrays(d)
     runs = A["runs"]
     it = np.array([np.log10(r["iters_to_solve"]) if r["iters_to_solve"] else np.nan for r in runs])
-    pr = np.array([F(r, "d90") for r in runs]); uc = np.array([F(r, "si_dfa") for r in runs])
+    pr = np.array([F(r, "d90") for r in runs])
+    # SI changes with the number of categories even in untrained networks, so show what training adds
+    srp = RICH / "unit_si_snaps_raw.json"
+    sraw = json.loads(srp.read_text(encoding="utf-8")) if srp.exists() else {}
+    uc = np.array([(lambda v: v[-1] - v[0] if v else np.nan)(sraw.get(r["_key"], [])) for r in runs])
     cw = np.array([F(r, "cos_within") for r in runs]); cb = np.array([F(r, "cos_between") for r in runs])
 
     plt.rcParams.update(RC)
@@ -360,15 +364,16 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax = a1[1]; h_curves(ax, A, pr, fig=fig, cbar=False); ax.set_ylabel("d90 (PCs for 90% variance)")
     ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.2)
     heat_inset(fig, ax, d, make_grid(d, lambda r: F(r, "d90")), "cividis", [0.14, 0.62, 0.28, 0.28])
-    ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=True); ax.set_ylabel("mean single-unit SI (DFA state)")
-    ax.set_title("Single-unit selectivity", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.2)
+    ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=True); ax.set_ylabel("single-unit SI, trained − untrained")
+    ax.set_ylim(-0.1, 0.1); ax.axhline(0, color="#777", lw=1)
+    ax.set_title("No selectivity gained in training", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.2)
     a1[0].text(0.02, 0.98, "red dashed: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=10.5, fontweight="bold", color=DIAG)
 
     # ---- row 3: training dynamics and spectra, coloured by DFA/H
-    ev = lambda n: np.maximum(np.arange(n) * d["eval_every"], 100)
+    ev = lambda n: np.maximum(np.arange(n) * d["eval_every"], 30)
     sn = lambda n: np.maximum(np.array(d["snap_steps"][:n]), 30)
     ax = a2[0]; dfa_lines(ax, A, lambda r: r["err_curve"], ev)
-    ax.set_xscale("log"); ax.set_xlim(100, d["total_steps"]); ax.set_ylim(-0.02, 1.02)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.02, 1.02)
     ax.axhline(0.03, color="#777", ls="--", lw=1); ax.set_xlabel("training iteration"); ax.set_ylabel("word error (free generation)")
     ax.set_title("Word error", fontsize=10.6, fontweight="bold"); label(ax, "A", x=-0.25)
     ax = a2[1]; dfa_lines(ax, A, lambda r: [s["d90"] for s in r["snaps"]], sn)
@@ -405,12 +410,10 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.02, 1.02); ax.grid(True, alpha=0.22)
     ax.set_xlabel("training iteration"); ax.set_ylabel("DFA-state decoding (chance-corr.)")
     ax.set_title("DFA-state decoding", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.25)
-    sip = RICH / "unit_si_snaps.json"
-    sis = json.loads(sip.read_text(encoding="utf-8")) if sip.exists() else {}
-    ax = T_[0, 2]; dfa_lines(ax, A, lambda r: sis.get(r["_key"], []), sn)
-    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.grid(True, alpha=0.22)
-    ax.set_xlabel("training iteration"); ax.set_ylabel("mean single-unit SI (DFA state)")
-    ax.set_title("Single-unit selectivity", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.25)
+    ax = T_[0, 2]; dfa_lines(ax, A, lambda r: [s_["trie"] for s_ in r["snaps"]], sn)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.02, 1.02); ax.grid(True, alpha=0.22)
+    ax.set_xlabel("training iteration"); ax.set_ylabel("trie-state decoding (chance-corr.)")
+    ax.set_title("Trie-state decoding", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.25)
     dfa_cbar(fig_t, T_[0, 2])
 
     # ---- row 4: hidden-state rasters at fixed H, increasing DFA
@@ -428,7 +431,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
         for sp in ax.spines.values():
             sp.set_visible(False)
         ax.set_xlabel(f"DFA = {dv},  H = {raster_h}  (DFA/H = {dv / raster_h:.2g})\n"
-                      f"d90 = {F(r, 'd90'):.0f},  SI = {F(r, 'si_dfa'):.2f}", fontsize=9.6)
+                      f"d90 = {F(r, 'd90'):.0f}", fontsize=9.6)
         if k == 0:
             ax.set_ylabel("hidden units (sorted by PC1)", fontsize=9)
             label(ax, "G", x=-0.12)
@@ -452,9 +455,11 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     runs, s_ = A["runs"], A["solved"]
     orc = d.get("oracles") or {}
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(22, 11), facecolor="white", layout="constrained")
-    G_ = fig.subplots(2, 4)
-    r1 = [G_[0, 0], G_[0, 1], G_[1, 2]]; r0 = [G_[0, 2], G_[0, 3], G_[1, 0], G_[1, 1]]
+    fig = plt.figure(figsize=(17, 16.5), facecolor="white", layout="constrained")
+    G_ = fig.subplots(3, 3)
+    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: trie, word, (free)
+    r1 = [G_[0, 0], G_[0, 1], G_[2, 0]]; r0 = [G_[0, 2], G_[1, 0], G_[1, 1], G_[1, 2]]
+    G_[2, 2].axis("off")
     bold = dict(fontsize=10.6, fontweight="bold", pad=22)
 
     ax = r0[0]
@@ -527,7 +532,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     cb_.set_ticks([0, 50, 100]); cb_.ax.tick_params(labelsize=8.5)
     cb_.set_label("minimal DFA states (line colour)", fontsize=8.8)
 
-    ax = G_[1, 3]
+    ax = G_[2, 1]
     wwp, wop = RICH / "word_window.json", RICH / "word_window_oracle.json"
     ww = json.loads(wwp.read_text(encoding="utf-8")) if wwp.exists() else {}
     wo = json.loads(wop.read_text(encoding="utf-8")) if wop.exists() else {}

@@ -1,6 +1,8 @@
 """Single-unit selectivity (SI for DFA state, as in compute_unit_si.py) at every weight snapshot of the
 100x100 rich sweep. Batched numpy forward per bucket and snapshot, same probe stream as compute_unit_si.
-Writes experiments/sgd_2d_100x100_rich/unit_si_snaps.json {"bi:i": [si_dfa per snapshot]}.
+Writes experiments/sgd_2d_100x100_rich/unit_si_snaps.json {"bi:i": [si_dfa per snapshot]} (0.25 activity-range
+cutoff, as in compute_unit_si) and unit_si_snaps_raw.json (no cutoff: the index is scale-free, so early
+low-amplitude units are scored on their tuning shape instead of being set to 0).
 """
 from __future__ import annotations
 
@@ -43,7 +45,7 @@ def si_mean(M, min_range=0.25):
     mask = rates < rmax - 1e-15; cnt = mask.sum(0)
     rest = (rates * mask).sum(0) / np.maximum(cnt, 1)
     si = (rmax - rest) / (rmax + rest + 1e-12)
-    si[(rmax < min_range) | (rmax <= 1e-12) | (cnt == 0)] = 0.0
+    si[((rmax < min_range) if min_range > 0 else False) | (rmax <= 1e-12) | (cnt == 0)] = 0.0
     return float(si.mean())
 
 
@@ -51,12 +53,12 @@ def main():
     ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     vocab = {v["vid"]: v for v in ph["vocabs"]}
     S = {vid: stream(v) for vid, v in vocab.items()}
-    out = {}
+    out, raw = {}, {}
     for bi in range(4):
         runs = json.loads((RICH / f"bucket_{bi}.json").read_text(encoding="utf-8"))
         w = np.load(RICH / f"weights_bucket_{bi}.npz")
         for i in range(len(runs)):
-            out[f"{bi}:{i}"] = []
+            out[f"{bi}:{i}"] = []; raw[f"{bi}:{i}"] = []
         for si_ in range(w["Wxh"].shape[0]):
             Wxh_all = w["Wxh"][si_]; Whh_all = w["Whh"][si_]; bh_all = w["bh"][si_]
             for c0 in range(0, len(runs), CHUNK):
@@ -72,9 +74,11 @@ def main():
                 X = np.stack(Xs, 1)
                 for j, i in enumerate(idx):
                     r = runs[i]
-                    out[f"{bi}:{i}"].append(si_mean(S[r["vid"]][1] @ X[j, :, :r["H"]].astype(np.float64)))
+                    M = S[r["vid"]][1] @ X[j, :, :r["H"]].astype(np.float64)
+                    out[f"{bi}:{i}"].append(si_mean(M)); raw[f"{bi}:{i}"].append(si_mean(M, min_range=0.0))
             print(f"bucket {bi} snap {si_} done", flush=True)
         (RICH / "unit_si_snaps.json").write_text(json.dumps(out), encoding="utf-8")
+        (RICH / "unit_si_snaps_raw.json").write_text(json.dumps(raw), encoding="utf-8")
     print("saved", RICH / "unit_si_snaps.json")
 
 

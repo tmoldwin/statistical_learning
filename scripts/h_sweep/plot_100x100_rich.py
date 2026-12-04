@@ -50,6 +50,7 @@ def load() -> dict:
             continue
         bi = b.stem.split("_")[-1]
         for i, r in enumerate(rr):
+            r["_key"] = f"{bi}:{i}"
             r.setdefault("final", {})
             if r.get("final") is not None:
                 r["final"].update(si.get(f"{bi}:{i}", {}))
@@ -99,7 +100,7 @@ def binned(x, y, edges, min_n=3):
     return np.array(xs), np.array(ms), np.array(ses)
 
 
-def ratio_axis(ax, lo=0.04, hi=26):
+def ratio_axis(ax, lo=0.07, hi=6.5):
     ax.set_xscale("log")
     ticks = [t for t in [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25] if lo <= t <= hi]
     ax.set_xticks(ticks); ax.set_xticklabels([f"{t:g}" for t in ticks])
@@ -308,6 +309,24 @@ def hidden_raster(d, vid, H, rep=0, n_t=120):
     return None, None
 
 
+def heat_inset(fig, ax, d, G, cmap, pos, lo=None, hi=None, diag_col=DIAG, fmt="{:.0f}"):
+    """Small square DFA x H heatmap inset with a slim colorbar (end ticks only)."""
+    ins = ax.inset_axes(pos)
+    dfas, hs = d["dfa_targets"], d["h_values"]; dh, dd = hs[1] - hs[0], dfas[1] - dfas[0]
+    cm_ = plt.get_cmap(cmap).copy(); cm_.set_bad("#DCDCDC")
+    lo = np.nanmin(G) if lo is None else lo; hi = np.nanmax(G) if hi is None else hi
+    im = ins.imshow(G, origin="lower", cmap=cm_, interpolation="nearest", vmin=lo, vmax=hi,
+                    extent=[hs[0] - dh / 2, hs[-1] + dh / 2, dfas[0] - dd / 2, dfas[-1] + dd / 2])
+    ins.set_aspect("equal", adjustable="box", anchor="NW")
+    ins.plot([4, 100], [4, 100], color=diag_col, ls="--", lw=1.2)
+    ins.set_xticks([4, 100]); ins.set_yticks([4, 100]); ins.tick_params(labelsize=10, pad=1)
+    ins.set_xlabel("H", fontsize=11, labelpad=-4); ins.set_ylabel("DFA", fontsize=11, labelpad=-8)
+    cax = ins.inset_axes([1.04, 0, 0.06, 1])
+    cbi = fig.colorbar(im, cax=cax); cbi.set_ticks([lo, hi]); cbi.set_ticklabels([fmt.format(lo), fmt.format(hi)])
+    cbi.ax.tick_params(labelsize=10, pad=1)
+    return ins
+
+
 def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     A = arrays(d)
     runs = A["runs"]
@@ -332,19 +351,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     label(ax, "A", x=-0.2)
     ax = a1[1]; h_curves(ax, A, pr, fig=fig, cbar=False); ax.set_ylabel("d90 (PCs for 90% variance)")
     ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.2)
-    ins = ax.inset_axes([0.14, 0.62, 0.28, 0.28])
-    dfas, hs = d["dfa_targets"], d["h_values"]; dh, dd = hs[1] - hs[0], dfas[1] - dfas[0]
-    cm_ = plt.get_cmap("cividis").copy(); cm_.set_bad("#DCDCDC")
-    Gd = make_grid(d, lambda r: F(r, "d90")); lo_, hi__ = np.nanmin(Gd), np.nanmax(Gd)
-    im = ins.imshow(Gd, origin="lower", cmap=cm_, interpolation="nearest", vmin=lo_, vmax=hi__,
-                    extent=[hs[0] - dh / 2, hs[-1] + dh / 2, dfas[0] - dd / 2, dfas[-1] + dd / 2])
-    ins.set_aspect("equal", adjustable="box", anchor="NW")
-    ins.plot([4, 100], [4, 100], color=DIAG, ls="--", lw=1.2)
-    ins.set_xticks([4, 100]); ins.set_yticks([4, 100]); ins.tick_params(labelsize=10, pad=1)
-    ins.set_xlabel("H", fontsize=11, labelpad=-4); ins.set_ylabel("DFA", fontsize=11, labelpad=-8)
-    cax = ins.inset_axes([1.04, 0, 0.06, 1])
-    cbi = fig.colorbar(im, cax=cax); cbi.set_ticks([lo_, hi__]); cbi.set_ticklabels([f"{lo_:.0f}", f"{hi__:.0f}"])
-    cbi.ax.tick_params(labelsize=10, pad=1)
+    heat_inset(fig, ax, d, make_grid(d, lambda r: F(r, "d90")), "cividis", [0.14, 0.62, 0.28, 0.28])
     ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=False); ax.set_ylabel("mean single-unit SI (DFA state)")
     ax.set_title("Single-unit selectivity", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.2)
     ax = a1[3]; h_curves(ax, A, cw - cb, fig=fig)
@@ -409,69 +416,99 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     runs, s_ = A["runs"], A["solved"]
     orc = d.get("oracles") or {}
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(21, 16.5), facecolor="white", layout="constrained")
-    sf = fig.subfigures(3, 1, hspace=0.03)
-    r0 = sf[0].subplots(1, 4); r1 = sf[1].subplots(1, 4); r2 = sf[2].subplots(1, 3, width_ratios=[1, 1, 0.55], gridspec_kw={"wspace": 0.12})
-    axs = np.empty((3, 4), dtype=object)
-    axs[0, :] = r0; axs[1, :] = r1; axs[2, :3] = r2
+    fig = plt.figure(figsize=(22, 11), facecolor="white", layout="constrained")
+    G_ = fig.subplots(2, 4)
+    r1 = [G_[0, 0], G_[0, 1], G_[1, 2]]; r0 = [G_[0, 2], G_[0, 3], G_[1, 0], G_[1, 1]]
+    bold = dict(fontsize=10.6, fontweight="bold", pad=22)
 
-    heat(fig, axs[0, 0], d, make_grid(d, lambda r: peak_minus_final(r, "k1")), "magma", 0, 0.25,
-         "1-back forgetting (peak − final)", "A")
-    heat(fig, axs[0, 1], d, make_grid(d, lambda r: F(r, "k1_in")), "YlGnBu", 0, 1,
-         "Same-word 1-back decoding", "B")
-    heat(fig, axs[0, 2], d, make_grid(d, lambda r: F(r, "k1_out")), "YlGnBu", 0, 1,
-         "Previous-word 1-back decoding", "C")
-    heat(fig, axs[0, 3], d, make_grid(d, lambda r: F(r, "trie")), "PuRd", 0, 1, "Trie-state decoding", "D",
-         diag_col="#111")
-
-    ax = axs[1, 0]
+    ax = r0[0]
     for k in (1, 2, 3, 4):
         y = np.array([peak_minus_final(r, f"k{k}") for r in runs])
         x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
         ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} back")
-    ratio_axis(ax); ax.set_ylabel("post-peak decay (peak − final)")
-    ax.legend(loc="upper left", fontsize=8.6, frameon=True, framealpha=0.95, edgecolor="#DDD"); label(ax, "E", x=-0.2)
+    ratio_axis(ax); ax.set_ylabel("post-peak decay (peak − final)"); ax.set_title("Forgetting of earlier letters", **bold)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), fontsize=8.8, ncol=4, frameon=False,
+              handlelength=1.6, columnspacing=1.0, borderaxespad=0.2); label(ax, "C", x=-0.2)
+    heat_inset(fig, ax, d, make_grid(d, lambda r: peak_minus_final(r, "k1")), "magma", [0.11, 0.57, 0.30, 0.30],
+               lo=0, hi=0.25, fmt="{:.2g}")
 
-    ax = axs[1, 1]
-    for key, col, mk, lbl in [("k1_in", "#0072B2", "o", "same-word 1-back"), ("k1_out", "#D55E00", "^", "prev-word 1-back")]:
-        y = np.array([F(r, key) for r in runs])
-        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-        ax.errorbar(x, m, se, fmt="-" + mk, color=col, ms=4, lw=2, capsize=2, label=lbl)
-        if orc:
-            o = np.array([orc[str(r["vid"])].get(key) for r in runs], float)
-            x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
-            ax.plot(x, m, ":", color=col, lw=1.6, label=lbl.split()[0] + " DFA-only oracle")
-    ratio_axis(ax); ax.set_ylim(0, 1.05); ax.set_ylabel("decoding (chance-corr.)")
-    ax.legend(loc="center left", fontsize=8.4, frameon=True, framealpha=0.95, edgecolor="#DDD"); label(ax, "F", x=-0.2)
-
-    ax = axs[1, 2]
-    y = np.array([F(r, "trie") for r in runs])
-    x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-    ax.errorbar(x, m, se, fmt="-s", color="#CC79A7", ms=4, lw=2, capsize=2, label="trie state (network)")
-    if orc:
-        o = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
-        x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
-        ax.plot(x, m, ":", color="#CC79A7", lw=1.8, label="trie from DFA state only")
-    for key, col, mk, ls, lbl in [("word_traj", "#111111", "o", "-", "word: full trajectory"),
-                                  ("word_direct", "#0072B2", "^", "-", "word: single step")]:
-        y = np.array([F(r, key) for r in runs])
-        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-        ax.errorbar(x, m, se, fmt=ls + mk, color=col, ms=4, lw=2, capsize=2, label=lbl)
-    ratio_axis(ax); ax.set_ylim(0, 1.05); ax.set_ylabel("decoding (chance-corr.)")
-    ax.legend(loc="center left", fontsize=8.4, frameon=True, framealpha=0.95, edgecolor="#DDD"); label(ax, "G", x=-0.2)
-
-    ax = axs[1, 3]
+    ax = r0[1]
     for k in (1, 2, 3, 4):
         y = np.array([F(r, f"k{k}") for r in runs])
         x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-        ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} back")
+        ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2)
         if orc:
             o = np.array([orc[str(r["vid"])][f"k{k}"] for r in runs], float)
             x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
             ax.plot(x, m, ":", color=K_COLS[k], lw=1.5)
-    ratio_axis(ax); ax.set_ylim(0, 1.05); ax.set_ylabel("final k-back letter decoding (chance-corr.)")
-    ax.legend(loc="lower left", fontsize=8.4, frameon=True, framealpha=0.95, edgecolor="#DDD", ncol=2,
-              title="dotted = DFA-only oracle", title_fontsize=8)
+    ratio_axis(ax); ax.set_ylim(0, 1.05); ax.set_ylabel("final letter decoding (chance-corr.)")
+    ax.set_title("k-back letter decoding (all letters)", **bold)
+    ax.legend(handles=[Line2D([0], [0], color="#444", lw=2, marker="o", ms=4, label="network"),
+                       Line2D([0], [0], color="#444", lw=1.5, ls=":", label="DFA-only oracle")],
+              loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False, borderaxespad=0.2)
+    label(ax, "D", x=-0.2)
+
+    for ax, sfx, ttl, lb, pos in [(r0[2], "in", "Same-word k-back letter decoding", "E", [0.12, 0.74, 0.24, 0.24]),
+                                  (r0[3], "out", "Previous-word k-back letter decoding", "F", [0.12, 0.74, 0.24, 0.24])]:
+        for k in (1, 2, 3, 4):
+            key = f"k{k}_{sfx}"
+            y = np.array([F(r, key) for r in runs])
+            x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
+            ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} back")
+            if orc:
+                o = np.array([orc[str(r["vid"])].get(key) for r in runs], float)
+                x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
+                ax.plot(x, m, ":", color=K_COLS[k], lw=1.5)
+        ratio_axis(ax); ax.set_ylim(0, 1.05)
+        ax.set_ylabel("final letter decoding (chance-corr.)"); ax.set_title(ttl, **bold)
+        ax.legend(handles=[Line2D([0], [0], color="#444", lw=2, marker="o", ms=4, label="network"),
+                           Line2D([0], [0], color="#444", lw=1.5, ls=":", label="DFA-only oracle")],
+                  loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False,
+                  borderaxespad=0.2)
+        label(ax, lb, x=-0.2)
+
+    ax = r1[2]
+    y = np.array([F(r, "trie") for r in runs])
+    for dv in sorted(set(A["dfa"].astype(int))):
+        m_ = s_ & np.isfinite(y) & (A["dfa"] == dv)
+        if m_.sum() < 2:
+            continue
+        hs_ = np.array(sorted(set(A["H"][m_])))
+        mu = np.array([np.median(y[m_ & (A["H"] == h)]) for h in hs_])
+        ax.plot(dv / hs_, mu, "-", color=dfa_col(dv), lw=1.3, alpha=0.9)
+    if orc:
+        o = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
+        x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
+        ax.plot(x, m, ":", color="#444", lw=2, label="trie from DFA state only")
+        ax.legend(handles=[Line2D([0], [0], color=dfa_col(60), lw=1.6, label="network (one line per DFA size)"),
+                           Line2D([0], [0], color="#444", lw=2, ls=":", label="DFA-only oracle")],
+                  loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False, borderaxespad=0.2)
+    ratio_axis(ax); ax.set_ylim(0.6, 1.02); ax.set_ylabel("trie-state decoding (chance-corr.)")
+    ax.set_title("Trie-state decoding", **bold); label(ax, "G", x=-0.2)
+    cax = ax.inset_axes([0.08, 0.13, 0.40, 0.04])
+    cb_ = fig.colorbar(plt.cm.ScalarMappable(norm=DFA_NORM, cmap=matplotlib.colors.LinearSegmentedColormap.from_list(
+        "b", [dfa_col(v) for v in np.linspace(0, 100, 64)])), cax=cax, orientation="horizontal")
+    cb_.set_ticks([0, 50, 100]); cb_.ax.tick_params(labelsize=8.5)
+    cb_.set_label("minimal DFA states (line colour)", fontsize=8.8)
+
+    ax = G_[1, 3]
+    wwp, wop = RICH / "word_window.json", RICH / "word_window_oracle.json"
+    ww = json.loads(wwp.read_text(encoding="utf-8")) if wwp.exists() else {}
+    wo = json.loads(wop.read_text(encoding="utf-8")) if wop.exists() else {}
+    for k in (1, 2, 3, 4):
+        y = np.array([(ww.get(r.get("_key", ""), {}) or {}).get(f"w{k}", np.nan) for r in runs], float)
+        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
+        ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} step{'s' if k > 1 else ''}")
+        if wo:
+            o = np.array([wo.get(str(r["vid"]), {}).get(f"w{k}", np.nan) for r in runs], float)
+            x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
+            ax.plot(x, m, ":", color=K_COLS[k], lw=1.5)
+    ratio_axis(ax); ax.set_ylim(0, 1.05); ax.set_ylabel("word-identity decoding (chance-corr.)")
+    ax.set_title("Word decoding from last k hidden states", **bold)
+    h_, l_ = ax.get_legend_handles_labels()
+    ax.legend(h_ + [Line2D([0], [0], color="#444", lw=1.5, ls=":")], l_ + ["DFA-only"], loc="lower center",
+              bbox_to_anchor=(0.5, 0.995), ncol=5, fontsize=8.6, frameon=False, borderaxespad=0.2,
+              handlelength=1.4, columnspacing=0.8)
     label(ax, "H", x=-0.2)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)
@@ -488,7 +525,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
             n_s = len(d["snap_steps"])
             Y = np.array([[s[key] for s in r["snaps"]] + [np.nan] * (n_s - len(r["snaps"])) for r in rr], float)
             m = np.nanmean(Y, 0); se = np.nanstd(Y, 0) / np.sqrt(len(rr))
-            ax.plot(sn, m, "-", color=col, lw=2.1, label=lbl)
+            ax.plot(sn, m, "-." if key in ("dfa", "trie") else "-", color=col, lw=2.1, label=lbl)
             ax.fill_between(sn, m - se, m + se, color=col, alpha=0.15, lw=0)
             if key.startswith("k") and orc:
                 ax.axhline(np.nanmean([orc[str(r["vid"])][key] for r in rr]), color=col, ls="--", lw=1.2)
@@ -503,17 +540,21 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
         ax.set_xscale("log"); ax.set_ylim(-0.03, 1.05); ax.set_xlim(30, d["total_steps"])
         ax.set_xlabel("training iteration"); ax.set_ylabel("decoding (chance-corr.) / accuracy")
         ax.set_title(f"{'Tight' if H < dfa_row else 'Ample'} capacity: H = {H}, DFA = {dfa_row} "
-                     f"(DFA/H = {dfa_row / H:.2g})", fontweight="bold", fontsize=10.4)
+                     f"(DFA/H = {dfa_row / H:.2g})", fontweight="bold", fontsize=10.4, pad=52)
         ax.grid(True, alpha=0.22); label(ax, lb, x=-0.2)
 
-    traj_panel(axs[2, 0], h_tight, "I")
-    traj_panel(axs[2, 1], h_ample, "J")
-    h1, l1 = axs[2, 0].get_legend_handles_labels()
-    h1.append(Line2D([0], [0], color="#E07B00", ls=":", lw=2)); l1.append("val CE (inverted, right axis)")
-    h1.append(Line2D([0], [0], color="#777", ls="--", lw=1.2)); l1.append("DFA-only oracle (same colour)")
-    axs[2, 2].axis("off")
-    axs[2, 2].legend(h1, l1, loc="center left", fontsize=10, frameon=False, title="Panels I–J",
-                     title_fontproperties={"weight": "bold"})
+    traj_panel(r1[0], h_tight, "A")
+    traj_panel(r1[1], h_ample, "B")
+    h1, l1 = r1[0].get_legend_handles_labels()
+    leg = dict(loc="lower center", bbox_to_anchor=(0.5, 0.995), frameon=False, fontsize=9.4,
+               handlelength=1.8, columnspacing=1.1, borderaxespad=0.2)
+    h1 = h1 + [Line2D([0], [0], color="#E07B00", ls=":", lw=2), Line2D([0], [0], color="#777", ls="--", lw=1.2)]
+    l1 = l1 + ["val CE (right axis, inv.)", "DFA-only oracle (same colour)"]
+    # row-major display order: [DFA, trie, word acc] / [1, 2, val CE] / [3, 4, oracle]
+    rows = [[0, 1, 6], [2, 3, 7], [4, 5, 8]]
+    order = [rows[r][c] for c in range(3) for r in range(3)]
+    r1[0].legend([h1[i] for i in order], [l1[i] for i in order], ncol=3, **leg)
+    r1[1].text(0.5, 1.02, "legend as in A", transform=r1[1].transAxes, ha="center", va="bottom", fontsize=9.4, color="#555")
 
     if d.get("live_note"):
         fig.text(0.995, -0.004, d["live_note"], ha="right", va="top", fontsize=8, color="#C00")

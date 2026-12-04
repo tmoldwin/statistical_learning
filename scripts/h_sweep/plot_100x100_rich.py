@@ -187,6 +187,35 @@ def band_curves(ax, A, y, only_solved=True, legend_loc=None, fig=None, cbar=True
         cb.set_label("minimal DFA states", fontsize=9); cb.ax.tick_params(labelsize=8)
 
 
+H_NORM = matplotlib.colors.Normalize(0, 100)
+H_CMAP = plt.get_cmap("Greens")
+
+
+def h_col(v):
+    return H_CMAP(0.25 + 0.75 * H_NORM(v))
+
+
+def h_curves(ax, A, y, fig=None, cbar=True):
+    """One line per hidden size H vs DFA size (median over reps, finished runs); dot marks DFA = H."""
+    m0 = np.isfinite(y) & A["solved"]
+    for hv in sorted(set(A["H"].astype(int))):
+        m = m0 & (A["H"] == hv)
+        if m.sum() < 2:
+            continue
+        ds = np.array(sorted(set(A["dfa"][m])))
+        mu = np.array([np.median(y[m & (A["dfa"] == v)]) for v in ds])
+        ax.plot(ds, mu, "-", color=h_col(hv), lw=1.3, alpha=0.9)
+        if hv in ds:
+            ax.plot([hv], [mu[list(ds).index(hv)]], "o", color=DIAG, ms=3.2, mec="none", zorder=5)
+    ax.set_xlim(0, 104); ax.set_xticks([8, 20, 40, 60, 80, 100]); ax.set_xlabel("minimal DFA states")
+    ax.grid(True, alpha=0.22)
+    if cbar and fig is not None:
+        sm = plt.cm.ScalarMappable(norm=H_NORM, cmap=matplotlib.colors.LinearSegmentedColormap.from_list(
+            "g", [h_col(v) for v in np.linspace(0, 100, 64)]))
+        cb = fig.colorbar(sm, ax=ax, fraction=0.046, pad=0.03)
+        cb.set_label("hidden size H", fontsize=9); cb.ax.tick_params(labelsize=8)
+
+
 # ------------------------------------------------------------------ Fig 4: capacity (learning time, dimension, cosine)
 
 RATIO_NORM = LogNorm(0.08, 6)
@@ -281,35 +310,41 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     cw = np.array([F(r, "cos_within") for r in runs]); cb = np.array([F(r, "cos_between") for r in runs])
 
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(21, 22), facecolor="white", layout="constrained")
-    sf = fig.subfigures(4, 1, height_ratios=[1, 1, 0.9, 0.8], hspace=0.03)
-    a0 = list(sf[0].subplots(1, 4)); a1 = list(sf[1].subplots(1, 4))
-    a2 = list(sf[2].subplots(1, 4)); a3 = list(sf[3].subplots(1, 4))
-
-    heat(fig, a0[0], d, make_grid(d, lambda r: np.log10(r["iters_to_solve"]) if r["iters_to_solve"] else np.nan),
-         "plasma_r", 2.6, 4.4, "Learning time (log₁₀ steps to ≤3% error)", "A")
-    a0[0].text(7, 80, "unsolved", rotation=90, fontsize=8.4, fontweight="bold", color="#333", ha="center", va="center")
-    heat(fig, a0[1], d, make_grid(d, lambda r: F(r, "d90")), "cividis", None, None, "Dimensionality (d90: PCs for 90% variance)", "B")
-    heat(fig, a0[2], d, make_grid(d, lambda r: F(r, "si_dfa")), "viridis", 0.32, 0.42,
-         "Single-unit selectivity (DFA-state SI)", "C")
-    heat(fig, a0[3], d, make_grid(d, lambda r: F(r, "cos_delta")), "YlGnBu", 0.0, 1.2,
-         "Δcos (within − between DFA state)", "D")
+    fig = plt.figure(figsize=(21, 17), facecolor="white", layout="constrained")
+    sf = fig.subfigures(3, 1, height_ratios=[1, 0.9, 0.8], hspace=0.03)
+    a1 = list(sf[0].subplots(1, 4))
+    a2 = list(sf[1].subplots(1, 4)); a3 = list(sf[2].subplots(1, 4))
 
     ax = a1[0]
-    band_curves(ax, A, it, fig=fig, cbar=False)
+    h_curves(ax, A, it, fig=fig, cbar=False)
     ax2 = ax.twinx(); ax2.spines["right"].set_visible(True)
-    hs_ = np.array(sorted(set(A["H"])))
-    ax2.fill_between(hs_, 0, [np.mean(~A["truly_solved"][A["H"] == h]) for h in hs_], color="#BBBBBB", alpha=0.45,
+    ds_ = np.array(sorted(set(A["dfa"])))
+    ax2.fill_between(ds_, 0, [np.mean(~A["truly_solved"][A["dfa"] == v]) for v in ds_], color="#BBBBBB", alpha=0.45,
                      step="mid", zorder=0)
     ax2.set_ylim(0, 1.6); ax2.set_yticks([0, 0.5, 1]); ax2.set_ylabel("fraction unsolved (grey)", color="#777")
-    ax.set_ylabel("log₁₀ steps to ≤3% word error"); label(ax, "E", x=-0.2)
-    for ax_ in a1:
-        ax_.set_title("red dot: H = DFA on each line", fontsize=9, color=DIAG)
-    ax = a1[1]; band_curves(ax, A, pr, fig=fig); ax.set_ylabel("d90 (PCs for 90% variance)"); label(ax, "F", x=-0.2)
-    ax = a1[2]; band_curves(ax, A, uc, fig=fig); ax.set_ylabel("mean single-unit SI (DFA state)"); label(ax, "G", x=-0.2)
-    ax = a1[3]; band_curves(ax, A, cw - cb, fig=fig)
+    ax.set_ylabel("log₁₀ steps to ≤3% word error"); ax.set_title("Learning time", fontsize=10.6, fontweight="bold")
+    label(ax, "A", x=-0.2)
+    ax = a1[1]; h_curves(ax, A, pr, fig=fig, cbar=False); ax.set_ylabel("d90 (PCs for 90% variance)")
+    ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.2)
+    ins = ax.inset_axes([0.14, 0.62, 0.28, 0.28])
+    dfas, hs = d["dfa_targets"], d["h_values"]; dh, dd = hs[1] - hs[0], dfas[1] - dfas[0]
+    cm_ = plt.get_cmap("cividis").copy(); cm_.set_bad("#DCDCDC")
+    Gd = make_grid(d, lambda r: F(r, "d90")); lo_, hi__ = np.nanmin(Gd), np.nanmax(Gd)
+    im = ins.imshow(Gd, origin="lower", cmap=cm_, interpolation="nearest", vmin=lo_, vmax=hi__,
+                    extent=[hs[0] - dh / 2, hs[-1] + dh / 2, dfas[0] - dd / 2, dfas[-1] + dd / 2])
+    ins.set_aspect("equal", adjustable="box", anchor="NW")
+    ins.plot([4, 100], [4, 100], color=DIAG, ls="--", lw=1.2)
+    ins.set_xticks([4, 100]); ins.set_yticks([4, 100]); ins.tick_params(labelsize=10, pad=1)
+    ins.set_xlabel("H", fontsize=11, labelpad=-4); ins.set_ylabel("DFA", fontsize=11, labelpad=-8)
+    cax = ins.inset_axes([1.04, 0, 0.06, 1])
+    cbi = fig.colorbar(im, cax=cax); cbi.set_ticks([lo_, hi__]); cbi.set_ticklabels([f"{lo_:.0f}", f"{hi__:.0f}"])
+    cbi.ax.tick_params(labelsize=10, pad=1)
+    ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=False); ax.set_ylabel("mean single-unit SI (DFA state)")
+    ax.set_title("Single-unit selectivity", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.2)
+    ax = a1[3]; h_curves(ax, A, cw - cb, fig=fig)
     ax.axhline(0, color="#666", lw=0.8); ax.set_ylim(-0.1, 1.3); ax.set_ylabel("Δcos (within − between DFA state)")
-    label(ax, "H", x=-0.2)
+    ax.set_title("DFA-state alignment", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
+    a1[0].text(0.02, 0.98, "red dot: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=9, color=DIAG)
 
     # ---- row 3: training dynamics and spectra, coloured by DFA/H
     ev = lambda n: np.maximum(np.arange(n) * d["eval_every"], 100)
@@ -317,19 +352,19 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
     ax = a2[0]; dfa_lines(ax, A, lambda r: r["err_curve"], ev)
     ax.set_xscale("log"); ax.set_xlim(100, d["total_steps"]); ax.set_ylim(-0.02, 1.02)
     ax.axhline(0.03, color="#777", ls="--", lw=1); ax.set_xlabel("training iteration"); ax.set_ylabel("word error (free generation)")
-    label(ax, "I", x=-0.25)
+    label(ax, "E", x=-0.25)
     ax = a2[1]; dfa_lines(ax, A, lambda r: r["ce_curve"], ev)
     ax.set_xscale("log"); ax.set_xlim(100, d["total_steps"]); ax.set_xlabel("training iteration")
-    ax.set_ylabel("validation CE (nats / char)"); label(ax, "J", x=-0.25)
+    ax.set_ylabel("validation CE (nats / char)"); label(ax, "F", x=-0.25)
     ax = a2[2]; dfa_lines(ax, A, lambda r: [s["d90"] for s in r["snaps"]], sn)
     ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_xlabel("training iteration")
-    ax.set_ylabel("d90 (PCs for 90% variance)"); label(ax, "K", x=-0.25)
+    ax.set_ylabel("d90 (PCs for 90% variance)"); label(ax, "G", x=-0.25)
     ax = a2[3]
     # PCs beyond H carry exactly zero variance, so pad to 20 with zeros
     pad20 = lambda r: (list((r.get("final") or {}).get("ev_pct") or [])[:20] + [0.0] * 20)[:20]         if (r.get("final") or {}).get("ev_pct") else []
     dfa_lines(ax, A, pad20, lambda n: np.arange(1, n + 1))
     ax.set_xlim(1, 20); ax.set_xticks([1, 5, 10, 15, 20]); ax.set_xlabel("PC index"); ax.set_ylabel("% variance explained")
-    label(ax, "L", x=-0.25)
+    label(ax, "H", x=-0.25)
     dfa_cbar(fig, a2[3])
 
     # ---- row 4: hidden-state rasters at fixed H, increasing DFA
@@ -350,7 +385,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 24, 48, 96)):
                       f"d90 = {F(r, 'd90'):.0f},  SI = {F(r, 'si_dfa'):.2f}", fontsize=9.6)
         if k == 0:
             ax.set_ylabel("hidden units (sorted by PC1)", fontsize=9)
-            label(ax, "M", x=-0.12)
+            label(ax, "I", x=-0.12)
     a3[0].set_title("Hidden-state activity over 120 characters (final weights)", loc="left", fontsize=10.6,
                     fontweight="bold")
 

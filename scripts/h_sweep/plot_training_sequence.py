@@ -3,8 +3,8 @@
   fig_training_sequence_dfa_h.jpg
   A  one example (DFA 48, median over H >= 16): every quantity min-max normalized on one time axis
   B  event time vs DFA size, one line per event
-  C  per-run output-hub jump time vs DFA-discovery time
-  D-I  quantities against training time rescaled by each run's DFA-discovery time t_DFA
+  C-D  per-run output- and input-hub jump time vs DFA-discovery time
+  E-K  quantities against training time rescaled by each run's DFA-discovery time t_DFA
        (first crossing of 50% DFA-state decoding), one line per DFA size: curves that collapse at
        t / t_DFA = 1 are locked to DFA discovery
 
@@ -77,11 +77,12 @@ def prep(d):
                          "feedforward-triad peak": S[1 + np.nanargmax(q["ff"][1:])],
                          "slow-mode peak": S[np.nanargmax(q["slow"])],
                          "2-back decoding peak": S[np.nanargmax(q["k2"])],
-                         "word accuracy 50%": crossing(ev_t, acc)}})
+                         "word accuracy 50%": crossing(ev_t, acc),
+                         "input-hub jump (50%)": crossing(S, q["hub_in"])}})
     return S, runs
 
 
-EV_COL = ["#1F77B4", "#17BECF", "#9467BD", "#D62728", "#FF7F0E", "#2CA02C", "#8C564B", "#333333"]
+EV_COL = ["#1F77B4", "#17BECF", "#9467BD", "#D62728", "#FF7F0E", "#2CA02C", "#8C564B", "#333333", "#E377C2"]
 
 
 def rescaled(ax, S, runs, key, ylab, title, lb, ref=None):
@@ -113,9 +114,9 @@ def main():
     S, runs = prep(d)
     print(f"{len(runs)} runs (solved, H >= {MIN_H}, DFA >= {MIN_DFA})")
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(17, 17), facecolor="white", layout="constrained")
+    fig = plt.figure(figsize=(22, 17), facecolor="white", layout="constrained")
     sf = fig.subfigures(3, 1, hspace=0.03)
-    A, B, C = sf[0].subplots(1, 3)
+    A, B, C, Cin = sf[0].subplots(1, 4)
 
     # A: one example, everything normalized on one axis
     ex = [u for u in runs if u["r"]["dfa_n"] == 48]
@@ -151,29 +152,33 @@ def main():
     B.set_title("Order of events", fontsize=10.6, fontweight="bold")
     B.legend(fontsize=8.2, frameon=False, loc="lower right"); B.grid(True, alpha=0.22); label(B, "B", x=-0.2)
 
-    # C: per-run hub jump vs DFA discovery
-    x = np.array([u["t_dfa"] for u in runs]); y = np.array([u["events"]["output-hub jump (50%)"] for u in runs])
-    m = np.isfinite(x) & np.isfinite(y)
-    bins = np.geomspace(30, 5000, 40)
-    h = C.hist2d(x[m], y[m], bins=[bins, bins], cmap="Greys", norm=LogNorm(), cmin=1)
-    C.plot([30, 5000], [30, 5000], color="#D62728", ls="--", lw=1.4)
-    C.set_xscale("log"); C.set_yscale("log"); C.set_aspect("equal")
-    r = np.corrcoef(np.log10(x[m]), np.log10(y[m]))[0, 1]
-    C.text(0.04, 0.96, f"r (log–log) = {r:.2f}\nn = {m.sum()} runs", transform=C.transAxes, va="top", fontsize=9.5)
-    C.set_xlabel(r"DFA discovery $t_{\mathrm{DFA}}$ (iteration)"); C.set_ylabel("output-hub jump (iteration)")
-    C.set_title("Hubs form when the DFA is found (per run)", fontsize=10.6, fontweight="bold")
-    cb = sf[0].colorbar(h[3], ax=C, fraction=0.046, pad=0.03); cb.set_label("runs", fontsize=9)
-    label(C, "C", x=-0.2)
+    # C-D: per-run hub jump vs DFA discovery (output and input hubs)
+    hc = None
+    for ax, ev, nm, lb in ((C, "output-hub jump (50%)", "Output", "C"), (Cin, "input-hub jump (50%)", "Input", "D")):
+        x = np.array([u["t_dfa"] for u in runs]); y = np.array([u["events"][ev] for u in runs])
+        m = np.isfinite(x) & np.isfinite(y)
+        bins = np.geomspace(30, 5000, 40)
+        hc = ax.hist2d(x[m], y[m], bins=[bins, bins], cmap="Greys", norm=LogNorm(1, 150), cmin=1)
+        ax.plot([30, 5000], [30, 5000], color="#D62728", ls="--", lw=1.4)
+        ax.set_xscale("log"); ax.set_yscale("log"); ax.set_aspect("equal")
+        r = np.corrcoef(np.log10(x[m]), np.log10(y[m]))[0, 1]
+        ax.text(0.04, 0.96, f"r (log–log) = {r:.2f}\nn = {m.sum()} runs", transform=ax.transAxes, va="top",
+                fontsize=9.5)
+        ax.set_xlabel(r"DFA discovery $t_{\mathrm{DFA}}$ (iteration)"); ax.set_ylabel(f"{nm.lower()}-hub jump (iteration)")
+        ax.set_title(f"{nm} hubs form when the DFA is found", fontsize=10.6, fontweight="bold")
+        label(ax, lb, x=-0.2)
+    cb = sf[0].colorbar(hc[3], ax=Cin, fraction=0.046, pad=0.03); cb.set_label("runs", fontsize=9)
 
-    r2 = sf[1].subplots(1, 3); r3 = sf[2].subplots(1, 3)
-    rescaled(r2[0], S, runs, "d90", "d90 (PCs for 90% variance)", "Activity collapses at discovery", "D")
-    rescaled(r2[1], S, runs, "rank", r"effective rank of $W_{hh}$", r"$W_{hh}$ collapses to low rank", "E")
-    rescaled(r2[2], S, runs, "hub_out", r"CV of out-strength $\sum_i |W_{ij}|$", "Output hubs form", "F")
-    rescaled(r3[0], S, runs, "ff", "feedforward triads / degree-matched null", "Feedforward triads spike", "G",
+    r2 = sf[1].subplots(1, 4); r3 = sf[2].subplots(1, 3)
+    rescaled(r2[0], S, runs, "d90", "d90 (PCs for 90% variance)", "Activity collapses at discovery", "E")
+    rescaled(r2[1], S, runs, "rank", r"effective rank of $W_{hh}$", r"$W_{hh}$ collapses to low rank", "F")
+    rescaled(r2[2], S, runs, "hub_out", r"CV of out-strength $\sum_i |W_{ij}|$", "Output hubs form", "G")
+    rescaled(r2[3], S, runs, "hub_in", r"CV of in-strength $\sum_j |W_{ij}|$", "Input hubs form", "H")
+    rescaled(r3[0], S, runs, "ff", "feedforward triads / degree-matched null", "Feedforward triads spike", "I",
              ref=1.0)
-    rescaled(r3[1], S, runs, "recip", r"reciprocity corr$(W_{ij}, W_{ji})$", "Reciprocity flips sign", "H", ref=0.0)
-    rescaled(r3[2], S, runs, "slow", r"# Lyapunov exponents $> \ln\frac{1}{2}$", "Slow modes peak later", "I")
-    dfa_cbar(sf[1], r2[2]); dfa_cbar(sf[2], r3[2])
+    rescaled(r3[1], S, runs, "recip", r"reciprocity corr$(W_{ij}, W_{ji})$", "Reciprocity flips sign", "J", ref=0.0)
+    rescaled(r3[2], S, runs, "slow", r"# Lyapunov exponents $> \ln\frac{1}{2}$", "Slow modes peak later", "K")
+    dfa_cbar(sf[1], r2[3]); dfa_cbar(sf[2], r3[2])
 
     report_overlaps(fig)
     fig.savefig(OUT, dpi=200, bbox_inches="tight", pad_inches=0.12, pil_kwargs={"quality": 95})

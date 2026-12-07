@@ -470,9 +470,8 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     plt.rcParams.update(RC)
     fig = plt.figure(figsize=(17, 16.5), facecolor="white", layout="constrained")
     G_ = fig.subplots(3, 3)
-    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: trie, word, (free)
+    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: trie, cross-boundary decay, Jacobian contraction
     r1 = [G_[0, 0], G_[0, 1], G_[2, 0]]; r0 = [G_[0, 2], G_[1, 0], G_[1, 1], G_[1, 2]]
-    G_[2, 2].axis("off")
     bold = dict(fontsize=10.6, fontweight="bold", pad=22)
 
     ax = r0[0]
@@ -546,24 +545,37 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     cb_.set_label("minimal DFA states (line colour)", fontsize=8.8)
 
     ax = G_[2, 1]
-    wwp, wop = RICH / "word_window.json", RICH / "word_window_oracle.json"
-    ww = json.loads(wwp.read_text(encoding="utf-8")) if wwp.exists() else {}
-    wo = json.loads(wop.read_text(encoding="utf-8")) if wop.exists() else {}
-    for k in (1, 2, 3, 4):
-        y = np.array([(ww.get(r.get("_key", ""), {}) or {}).get(f"w{k}", np.nan) for r in runs], float)
+    for key, col, lbl in [
+        ("k1_out", "#D62728", "previous word"),
+        ("k1",     "#444444", "all letters"),
+        ("k1_in",  "#1F77B4", "current word"),
+    ]:
+        y = np.array([peak_minus_final(r, key) for r in runs], float)
         x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-        ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} step{'s' if k > 1 else ''}")
-        if wo:
-            o = np.array([wo.get(str(r["vid"]), {}).get(f"w{k}", np.nan) for r in runs], float)
-            x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
-            ax.plot(x, m, ":", color=K_COLS[k], lw=1.5)
-    ratio_axis(ax); ax.set_ylim(0, 1.05); ax.set_ylabel("word-identity decoding (chance-corr.)")
-    ax.set_title("Word decoding from last k hidden states", **bold)
-    h_, l_ = ax.get_legend_handles_labels()
-    ax.legend(h_ + [Line2D([0], [0], color="#444", lw=1.5, ls=":")], l_ + ["DFA-only"], loc="lower center",
-              bbox_to_anchor=(0.5, 0.995), ncol=5, fontsize=8.6, frameon=False, borderaxespad=0.2,
-              handlelength=1.4, columnspacing=0.8)
+        ax.errorbar(x, m, se, fmt="-o", color=col, ms=4, lw=2, capsize=2, label=lbl)
+    ratio_axis(ax); ax.set_ylim(-0.02, 0.72); ax.set_ylabel("post-peak decay (1-back, peak − final)")
+    ax.set_title("Active forgetting is cross-boundary", **bold)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.8, frameon=False,
+              borderaxespad=0.2, handlelength=1.5, columnspacing=0.9)
     label(ax, "H", x=-0.2)
+
+    ax = G_[2, 2]
+    jcp = RICH / "jacobian_contraction.json"
+    jc = json.loads(jcp.read_text(encoding="utf-8")) if jcp.exists() else {}
+    for key, col, lbl in [
+        ("j_spec_mid",   "#1F77B4", "within-word"),
+        ("j_spec_start", "#D62728", "word-start"),
+        ("j_spec_end",   "#E07B00", "word-end (boundary)"),
+    ]:
+        y = np.array([(jc.get(r.get("_key", ""), {}) or {}).get(key, np.nan) for r in runs], float)
+        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
+        ax.errorbar(x, m, se, fmt="-o", color=col, ms=4, lw=2, capsize=2, label=lbl)
+    ratio_axis(ax); ax.axhline(1.0, color="#666", ls=":", lw=1.3)
+    ax.set_ylabel(r"local Jacobian norm  $\|J_t\|_2$")
+    ax.set_title("Boundary reset via Jacobian contraction", **bold)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.6, frameon=False,
+              borderaxespad=0.2, handlelength=1.4, columnspacing=0.7)
+    label(ax, "I", x=-0.2)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)
 

@@ -160,11 +160,11 @@ EDGES = np.geomspace(0.07, 26, 22)
 
 
 DFA_NORM = matplotlib.colors.Normalize(0, 100)
-DFA_CMAP = plt.get_cmap("Blues")
+DFA_CMAP = plt.get_cmap("viridis")
 
 
 def dfa_col(v):
-    return DFA_CMAP(0.25 + 0.75 * DFA_NORM(v))
+    return DFA_CMAP(0.92 * DFA_NORM(v))           # stop before the palest yellow
 
 
 def band_curves(ax, A, y, only_solved=True, legend_loc=None, fig=None, cbar=True):

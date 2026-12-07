@@ -347,8 +347,8 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     a3r = [r2[1], r2[2]]                                    # state-centroid directions + spectrum
     a3 = list(sf[2].subplots(1, 3))                         # row 3: hidden-state rasters
     # over-training panels go to their own figure (blue = DFA)
-    fig_t = plt.figure(figsize=(17, 11.2), facecolor="white", layout="constrained")
-    T_ = fig_t.subplots(2, 3)
+    fig_t = plt.figure(figsize=(17, 16.8), facecolor="white", layout="constrained")
+    T_ = fig_t.subplots(3, 3)
     a2 = [T_[0, 0], T_[1, 0], T_[1, 1], T_[1, 2]]
     a4 = [a1[3], a2[3], a3r[0], a2[2]]
 
@@ -415,6 +415,19 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_xlabel("training iteration"); ax.set_ylabel("trie-state decoding (chance-corr.)")
     ax.set_title("Trie-state decoding", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.25)
     dfa_cbar(fig_t, T_[0, 2])
+
+    # training figure, bottom row: the weights (W_hh rank tracks d90; weight size set by DFA size)
+    wsp = RICH / "weight_spectra.json"
+    wj = json.loads(wsp.read_text(encoding="utf-8")) if wsp.exists() else {}
+    wcur = lambda k: (lambda r: [np.nan if v is None else v for v in wj.get(r['_key'], {}).get(k, [])])
+    for c, (k, ylab, title, lb) in enumerate((("sv_pr", r"effective rank of $W_{hh}$", "Recurrent weights collapse to low rank, then expand", "G"),
+                                             ("n_xh", r"$\|W_{xh}\|_F$", "Input weights grow with DFA size", "H"),
+                                             ("n_hh", r"$\|W_{hh}\|_F$", "Recurrent weights grow with DFA size", "I"))):
+        ax = T_[2, c]; dfa_lines(ax, A, wcur(k), sn)
+        ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.grid(True, alpha=0.22)
+        ax.set_xlabel("training iteration"); ax.set_ylabel(ylab)
+        ax.set_title(title, fontsize=10.6, fontweight="bold"); label(ax, lb, x=-0.25)
+    dfa_cbar(fig_t, T_[2, 2])
 
     # ---- row 4: hidden-state rasters at fixed H, increasing DFA
     for k, (ax, dv) in enumerate(zip(a3, raster_dfa)):

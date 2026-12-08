@@ -401,27 +401,38 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ylw = r"per-unit RMS distance  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$"
     ylp = "directions used by state centroids" + chr(10) + "(PR / min(K−1, H))"
 
-    # Fig 3D: same DFA (Greens per H) vs different DFA (Oranges per H, dashed)
-    ax = a4[0]; h_curves(ax, A, dw, fig=fig, cbar=False)
-    O_CMAP = plt.cm.Oranges
-    hs_all = sorted(set(A["H"].astype(int)))
-    ds_all = sorted(set(A["dfa"].astype(int)))
-    for h_val in hs_all:
-        col_o = O_CMAP(0.28 + 0.65 * (h_val - min(hs_all)) / max(1, max(hs_all) - min(hs_all)))
-        xs_o, ys_o = [], []
-        for dv in ds_all:
-            m_ = A["solved"] & (A["H"] == h_val) & (A["dfa"] == dv) & np.isfinite(db)
-            if m_.any():
-                xs_o.append(dv); ys_o.append(float(np.median(db[m_])))
-        if len(xs_o) >= 2:
-            ax.plot(xs_o, ys_o, "--", color=col_o, lw=1.0, alpha=0.75)
-    ax.set_ylim(0, 1.45); ax.set_ylabel(ylw)
-    ax.legend(handles=[Line2D([0], [0], color=H_CMAP(0.75), lw=2.0, label="same DFA (distinct prefixes)"),
-                       Line2D([0], [0], color=O_CMAP(0.72), lw=1.8, ls="--", label="different DFA states")],
-              loc="lower right", fontsize=8.4, frameon=False)
-    ax.set_title("Prefix distance: same vs. different DFA state", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
+    # Fig 3D: two side-by-side DFA x H heatmaps (d_within vs d_between) on a shared [0, 1.3] scale
+    ax = a4[0]; ax.axis("off")
+    ax.set_title("Prefix distance: same vs. different DFA state", fontsize=10.6, fontweight="bold", pad=14)
+    label(ax, "D", x=-0.2)
+    g_dw = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("within") or [np.nan])[-1])
+    g_db = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("between") or [np.nan])[-1])
+    hs_g, ds_g = d["h_values"], d["dfa_targets"]
+    cmap_d = plt.cm.viridis.copy(); cmap_d.set_bad("#CCCCCC")
+    im_last = None
+    for idx_h, (grid_, sub_t, xpos) in enumerate([
+        (g_dw, "same DFA\n(distinct prefixes)", 0.00),
+        (g_db, "different DFA\nstates", 0.47),
+    ]):
+        sub = ax.inset_axes([xpos, 0.06, 0.42, 0.80])
+        im_last = sub.imshow(grid_, origin="lower", aspect="auto", cmap=cmap_d, vmin=0.0, vmax=1.3,
+                             extent=[hs_g[0], hs_g[-1], ds_g[0], ds_g[-1]], interpolation="nearest")
+        sub.plot([hs_g[0], hs_g[-1]], [hs_g[0], hs_g[-1]], "--", color=DIAG, lw=1.2)
+        sub.set_title(sub_t, fontsize=9.2, fontweight="bold", pad=4)
+        sub.set_xlabel("hidden size H", fontsize=9.2)
+        sub.set_xticks([4, 50, 100]); sub.set_yticks([4, 50, 100])
+        if idx_h == 0:
+            sub.set_ylabel("minimal DFA states", fontsize=9.5)
+        else:
+            sub.set_yticklabels([])
+        sub.spines["top"].set_visible(True); sub.spines["right"].set_visible(True)
+    cax_d = ax.inset_axes([0.92, 0.06, 0.035, 0.80])
+    cb_d = fig.colorbar(im_last, cax=cax_d)
+    cb_d.set_ticks([0.0, 0.65, 1.3]); cb_d.ax.tick_params(labelsize=8.8)
+    cb_d.set_label(r"per-unit RMS dist  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$", fontsize=8.8)
 
     # Fig 4F: same DFA over training (viridis solid) vs different DFA (Oranges/Reds dashed)
+    ds_all = sorted(set(A["dfa"].astype(int)))
     ax = a4[1]; dfa_lines(ax, A, get_dw, sn)
     R_CMAP = plt.cm.OrRd
     for dv in ds_all:

@@ -418,21 +418,15 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
         for h_val in hs_all:
             m_ = A["solved"] & (A["dfa"] == dv) & (A["H"] == h_val) & np.isfinite(db)
             if m_.any():
-                xs_e.append(h_val); ys_e.append(float(np.median(db[m_])))
+                xs_e.append(dv / h_val); ys_e.append(float(np.median(db[m_])))
         if len(xs_e) >= 2:
-            ax.plot(xs_e, ys_e, "-", color=dfa_col(dv), lw=1.3, alpha=0.88)
-    # Red dashed DFA = H diagonal
-    xd, yd = [], []
-    for v in hs_all:
-        m_ = A["solved"] & (A["dfa"] == v) & (A["H"] == v) & np.isfinite(db)
-        if m_.any():
-            xd.append(v); yd.append(float(np.median(db[m_])))
-    if xd:
-        ax.plot(xd, yd, "--o", color=DIAG, lw=1.8, ms=3.5, mfc="white", mec=DIAG, zorder=5)
-    ax.set_xlabel("hidden size H"); ax.set_ylabel(ylw)
-    ax.set_xlim(0, 104); ax.set_ylim(0, 1.35); ax.grid(True, alpha=0.22)
+            ord_e = np.argsort(xs_e)
+            ax.plot(np.array(xs_e)[ord_e], np.array(ys_e)[ord_e], "-", color=dfa_col(dv), lw=1.2, alpha=0.8)
+    x_eb, m_eb, se_eb = binned(A["ratio"][A["solved"]], db[A["solved"]], EDGES)
+    ax.errorbar(x_eb, m_eb, se_eb, fmt="-o", color="#111111", ms=4.2, lw=2.2, capsize=2, zorder=5)
+    ratio_axis(ax); ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
     ax.set_title("Distance: different DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
-    heat_inset(fig, ax, d, g_db, "viridis", [0.12, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
+    heat_inset(fig, ax, d, g_db, "viridis", [0.58, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
 
     # Fig 4F: same DFA over training (viridis solid) vs different DFA (Oranges/Reds dashed)
     ds_all = sorted(set(A["dfa"].astype(int)))

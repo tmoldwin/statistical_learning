@@ -470,8 +470,8 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     plt.rcParams.update(RC)
     fig = plt.figure(figsize=(17, 16.5), facecolor="white", layout="constrained")
     G_ = fig.subplots(3, 3)
-    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: trie, cross-boundary decay, 3-way carryover geometry
-    r1 = [G_[0, 0], G_[0, 1], G_[2, 0]]; r0 = [G_[0, 2], G_[1, 0], G_[1, 1], G_[1, 2]]
+    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: cross-boundary decay, 3-way carryover geometry, trie
+    r1 = [G_[0, 0], G_[0, 1], G_[2, 2]]; r0 = [G_[0, 2], G_[1, 0], G_[1, 1], G_[1, 2]]
     bold = dict(fontsize=10.6, fontweight="bold", pad=22)
 
     ax = r0[0]
@@ -520,31 +520,8 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
                   borderaxespad=0.2)
         label(ax, lb, x=-0.2)
 
-    ax = r1[2]
-    y = np.array([F(r, "trie") for r in runs])
-    for dv in sorted(set(A["dfa"].astype(int))):
-        m_ = s_ & np.isfinite(y) & (A["dfa"] == dv)
-        if m_.sum() < 2:
-            continue
-        hs_ = np.array(sorted(set(A["H"][m_])))
-        mu = np.array([np.median(y[m_ & (A["H"] == h)]) for h in hs_])
-        ax.plot(dv / hs_, mu, "-", color=dfa_col(dv), lw=1.3, alpha=0.9)
-    if orc:
-        o = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
-        x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
-        ax.plot(x, m, ":", color="#444", lw=2, label="trie from DFA state only")
-        ax.legend(handles=[Line2D([0], [0], color=dfa_col(60), lw=1.6, label="network (one line per DFA size)"),
-                           Line2D([0], [0], color="#444", lw=2, ls=":", label="DFA-only oracle")],
-                  loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False, borderaxespad=0.2)
-    ratio_axis(ax); ax.set_ylim(0.6, 1.02); ax.set_ylabel("trie-state decoding (chance-corr.)")
-    ax.set_title("Trie-state decoding", **bold); label(ax, "G", x=-0.2)
-    cax = ax.inset_axes([0.08, 0.13, 0.40, 0.04])
-    cb_ = fig.colorbar(plt.cm.ScalarMappable(norm=DFA_NORM, cmap=matplotlib.colors.LinearSegmentedColormap.from_list(
-        "b", [dfa_col(v) for v in np.linspace(0, 100, 64)])), cax=cax, orientation="horizontal")
-    cb_.set_ticks([0, 50, 100]); cb_.ax.tick_params(labelsize=8.5)
-    cb_.set_label("minimal DFA states (line colour)", fontsize=8.8)
-
-    ax = G_[2, 1]
+    # G: Active forgetting is cross-boundary
+    ax = G_[2, 0]
     for key, col, lbl in [
         ("k1_out", "#D62728", "previous word"),
         ("k1",     "#444444", "all letters"),
@@ -557,9 +534,10 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     ax.set_title("Active forgetting is cross-boundary", **bold)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.8, frameon=False,
               borderaxespad=0.2, handlelength=1.5, columnspacing=0.9)
-    label(ax, "H", x=-0.2)
+    label(ax, "G", x=-0.2)
 
-    ax = G_[2, 2]
+    # H: Probe-free state geometry (3-way split)
+    ax = G_[2, 1]
     cdp = RICH / "carryover_distance.json"
     cd = json.loads(cdp.read_text(encoding="utf-8")) if cdp.exists() else {}
     for key, col, lbl in [
@@ -586,7 +564,42 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     ax.set_title("Probe-free state geometry (3-way split)", **bold)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.3, frameon=False,
               borderaxespad=0.2, handlelength=1.3, columnspacing=0.6)
-    label(ax, "I", x=-0.2)
+    label(ax, "H", x=-0.2)
+
+    # I: Trie-state decoding (with mean +/- s.e.m. and minimal-DFA reference)
+    ax = r1[2]
+    y = np.array([F(r, "trie") for r in runs])
+    y_dfa = np.array([F(r, "dfa") for r in runs])
+    for dv in sorted(set(A["dfa"].astype(int))):
+        m_ = s_ & np.isfinite(y) & (A["dfa"] == dv)
+        if m_.sum() < 2:
+            continue
+        hs_ = np.array(sorted(set(A["H"][m_])))
+        mu = np.array([np.median(y[m_ & (A["H"] == h)]) for h in hs_])
+        ax.plot(dv / hs_, mu, "-", color=dfa_col(dv), lw=1.1, alpha=0.55)
+    x_t, m_t, se_t = binned(A["ratio"][s_], y[s_], EDGES)
+    ax.errorbar(x_t, m_t, se_t, fmt="-o", color="#111111", ms=4.2, lw=2.2, capsize=2, zorder=5)
+    x_d, m_d, _ = binned(A["ratio"][s_], y_dfa[s_], EDGES)
+    ax.plot(x_d, m_d, "-.", color="#D62728", lw=1.8, zorder=4)
+    handles_i = [
+        Line2D([0], [0], color="#D62728", lw=1.8, ls="-.", label="DFA"),
+        Line2D([0], [0], color="#111111", lw=2.2, marker="o", ms=4, label="trie mean"),
+        Line2D([0], [0], color=dfa_col(60), lw=1.4, label="per DFA"),
+    ]
+    if orc:
+        o = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
+        x_o, m_o, _ = binned(A["ratio"][s_], o[s_], EDGES)
+        ax.plot(x_o, m_o, ":", color="#444", lw=2)
+        handles_i.append(Line2D([0], [0], color="#444", lw=2, ls=":", label="oracle"))
+    ax.legend(handles=handles_i, loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=4,
+              fontsize=8.3, frameon=False, borderaxespad=0.2, handlelength=1.2, columnspacing=0.6)
+    ratio_axis(ax); ax.set_ylim(0.72, 1.02); ax.set_ylabel("state decoding (chance-corr.)")
+    ax.set_title("Trie-state decoding", **bold); label(ax, "I", x=-0.2)
+    cax = ax.inset_axes([0.08, 0.11, 0.40, 0.04])
+    cb_ = fig.colorbar(plt.cm.ScalarMappable(norm=DFA_NORM, cmap=matplotlib.colors.LinearSegmentedColormap.from_list(
+        "b", [dfa_col(v) for v in np.linspace(0, 100, 64)])), cax=cax, orientation="horizontal")
+    cb_.set_ticks([0, 50, 100]); cb_.ax.tick_params(labelsize=8.5)
+    cb_.set_label("minimal DFA states (line colour)", fontsize=8.5)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)
 

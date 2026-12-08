@@ -526,8 +526,6 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     ratio_axis(ax); ax.set_ylabel("post-peak decay (peak − final)"); ax.set_title("Forgetting of earlier letters", **bold)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), fontsize=8.8, ncol=4, frameon=False,
               handlelength=1.6, columnspacing=1.0, borderaxespad=0.2); label(ax, "C", x=-0.2)
-    heat_inset(fig, ax, d, make_grid(d, lambda r: peak_minus_final(r, "k1")), "magma", [0.11, 0.57, 0.30, 0.30],
-               lo=0, hi=0.25, fmt="{:.2g}")
 
     ax = r0[1]
     for k in (1, 2, 3, 4):
@@ -545,19 +543,21 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
               loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False, borderaxespad=0.2)
     label(ax, "D", x=-0.2)
 
-    for ax, sfx, ttl, lb, pos in [(r0[2], "in", "Same-word k-back & prefix decoding", "E", [0.12, 0.74, 0.24, 0.24]),
-                                  (r0[3], "out", "Previous-word k-back letter decoding", "F", [0.12, 0.74, 0.24, 0.24])]:
+    for ax, sfx, ttl, lb, mk_k in [
+        (r0[2], "in",  "Same-word k-back & prefix decoding", "E", "o"),
+        (r0[3], "out", "Previous-word k-back letter decoding", "F", "^"),
+    ]:
         for k in (1, 2, 3, 4):
             key = f"k{k}_{sfx}"
             y = np.array([F(r, key) for r in runs])
             x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-            ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} back")
+            ax.errorbar(x, m, se, fmt=f"-{mk_k}", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} back")
             if orc:
                 o = np.array([orc[str(r["vid"])].get(key) for r in runs], float)
                 x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
                 ax.plot(x, m, ":", color=K_COLS[k], lw=1.5)
-        handles_ef = [Line2D([0], [0], color="#444", lw=2, marker="o", ms=4, label="network"),
-                      Line2D([0], [0], color="#444", lw=1.5, ls=":", label="DFA-only oracle")]
+        handles_ef = [Line2D([0], [0], color="#444", lw=2, marker=mk_k, ms=4, label="network (1–4 back)"),
+                      Line2D([0], [0], color="#444", lw=1.5, ls=":", label="oracle")]
         if sfx == "in":
             yt = np.array([F(r, "trie") for r in runs])
             xt, mt, set_ = binned(A["ratio"][s_], yt[s_], EDGES)
@@ -566,12 +566,12 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
                 ot = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
                 xo, mo, _ = binned(A["ratio"][s_], ot[s_], EDGES)
                 ax.plot(xo, mo, ":", color="#7B3294", lw=1.6)
-            handles_ef.insert(1, Line2D([0], [0], color="#7B3294", lw=2.2, marker="D", ms=4.3, label="prefix (trie)"))
+            handles_ef.insert(1, Line2D([0], [0], color="#7B3294", lw=2.2, marker="D", ms=4.3, label="prefix"))
         ratio_axis(ax); ax.set_ylim(0, 1.05)
         ax.set_ylabel("final decoding (chance-corr.)"); ax.set_title(ttl, **bold)
         ax.legend(handles=handles_ef, loc="lower center", bbox_to_anchor=(0.5, 0.995),
-                  ncol=len(handles_ef), fontsize=8.6, frameon=False, borderaxespad=0.2,
-                  handlelength=1.4, columnspacing=0.8)
+                  ncol=len(handles_ef), fontsize=8.4, frameon=False, borderaxespad=0.2,
+                  handlelength=1.3, columnspacing=0.7)
         label(ax, lb, x=-0.2)
 
     # G & H: History readout vs top-k PCs (Tight H=16 vs Ample H=100 at DFA=48; mirrors A & B)
@@ -623,11 +623,10 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
             y = np.array([r[f"norm_{name}"] for r in pd_rows], float)
             x, m, se = binned(pr_, y, EDGES)
             ax.errorbar(x, m, se, fmt=f"-{mk}", color=col, ms=4.3, lw=2.0, capsize=2, label=lbl)
-    ratio_axis(ax); ax.axhline(1.0, color="#444", ls=":", lw=1.3)
+    ratio_axis(ax)
     ax.set_ylim(0, 1.85); ax.set_ylabel(r"PCs needed / $d_{90}$  ($k_{80} / d_{90}$)")
     ax.set_title("Depth in PC spectrum (all DFA, H)", fontsize=10.6, fontweight="bold", pad=28)
-    ax.legend(handles=[Line2D([0], [0], color="#444", lw=1.3, ls=":", label=r"$k_{80} = d_{90}$ (surface)")],
-              loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=1, fontsize=8.4, frameon=False, borderaxespad=0.2)
+    ax.text(0.5, 1.02, "legend as in G–H", transform=ax.transAxes, ha="center", va="bottom", fontsize=8.8, color="#555")
     label(ax, "I", x=-0.2)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)
@@ -638,7 +637,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
             ax.text(0.5, 0.5, f"H = {H}: not run yet", transform=ax.transAxes, ha="center", va="center", color="#999")
             label(ax, lb, x=-0.2)
             return
-        series = [("dfa", "#D62728", "minimal DFA"), ("trie", "#E377C2", "trie state")] + \
+        series = [("dfa", "#111111", "minimal DFA"), ("trie", "#7B3294", "prefix (trie)")] + \
                  [(f"k{k}", K_COLS[k], f"{k} back") for k in (1, 2, 3, 4)]
         for key, col, lbl in series:
             n_s = len(d["snap_steps"])
@@ -650,7 +649,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
                 ax.axhline(np.nanmean([orc[str(r["vid"])][key] for r in rr]), color=col, ls="--", lw=1.2)
         acc = 1 - np.array([r["err_curve"] for r in rr], float)
         ev = np.maximum(np.arange(acc.shape[1]) * d["eval_every"], 30)
-        ax.plot(ev, np.nanmean(acc, 0), color="k", ls="--", lw=1.6, label="word accuracy")
+        ax.plot(ev, np.nanmean(acc, 0), color="#666666", ls="--", lw=1.6, label="word accuracy")
         ce = np.array([r["ce_curve"] for r in rr], float)
         axc = ax.twinx(); axc.spines["right"].set_visible(True)
         axc.plot(ev, np.nanmean(ce, 0), color="#E07B00", ls=":", lw=2.0)

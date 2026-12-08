@@ -387,18 +387,43 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     label(ax, "F", x=-0.25)
     dfa_cbar(fig, a3r[1])
 
-    # ---- row 3: DFA-state geometry (within-state cosine, directions used by state centroids)
+    # ---- row 3: DFA-state geometry (within/between-state cosine, directions used by state centroids)
     cgp = RICH / "centroid_geom.json"
     cg = json.loads(cgp.read_text(encoding="utf-8")) if cgp.exists() else {}
     get_w = lambda r: [s_["cos_within"] for s_ in r["snaps"]]
+    get_b = lambda r: [s_["cos_between"] for s_ in r["snaps"]]
     get_p = lambda r: cg.get(r["_key"], {}).get("pr_norm", [])
     pn = np.array([(get_p(r) or [np.nan])[-1] for r in runs], float)
-    ylw = "mean-centred cosine, same DFA state"
+    ylw = "mean-centred cosine similarity"
     ylp = "directions used by state centroids" + chr(10) + "(PR / min(K−1, H))"
-    ax = a4[0]; h_curves(ax, A, cw, fig=fig, cbar=False); ax.set_ylim(0, 1.05); ax.set_ylabel(ylw)
-    ax.set_title("Prefixes merge within DFA states", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
-    ax = a4[1]; dfa_lines(ax, A, get_w, sn); ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.05)
-    ax.set_xlabel("training iteration"); ax.set_ylabel(ylw); ax.grid(True, alpha=0.22); ax.set_title("Prefixes merge within DFA states", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
+
+    # Fig 3D: same DFA state (solid, per H) + different DFA states (dashed black median)
+    ax = a4[0]; h_curves(ax, A, cw, fig=fig, cbar=False)
+    ds_ = np.array(sorted(set(A["dfa"].astype(int))))
+    cb_med = np.array([np.nanmedian(cb[A["solved"] & (A["dfa"] == v)]) for v in ds_])
+    ax.plot(ds_, cb_med, "--", color="#222222", lw=2.0, label="different DFA states")
+    ax.axhline(0.0, color="#999999", ls=":", lw=1.0)
+    ax.set_ylim(-0.25, 1.05); ax.set_ylabel(ylw)
+    ax.legend(handles=[Line2D([0], [0], color=H_CMAP(0.7), lw=1.8, label="same DFA (distinct prefixes)"),
+                       Line2D([0], [0], color="#222222", lw=2.0, ls="--", label="different DFA states")],
+              loc="upper right", fontsize=8.4, frameon=False)
+    ax.set_title("Prefix cosine: same vs. different DFA state", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
+
+    # Fig 4F: same DFA state over training (solid, per DFA) + different DFA states (dashed, per DFA)
+    ax = a4[1]; dfa_lines(ax, A, get_w, sn)
+    for dv in sorted(set(A["dfa"].astype(int))):
+        rr = [r for r in A["runs"] if r["iters_to_solve"] is not None and r["dfa_n"] == dv]
+        if not rr:
+            continue
+        ys = np.array([get_b(r) for r in rr], float)
+        ax.plot(sn(ys.shape[1]), np.nanmedian(ys, 0), "--", color=dfa_col(dv), lw=1.2, alpha=0.8)
+    ax.axhline(0.0, color="#999999", ls=":", lw=1.0)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.25, 1.05)
+    ax.set_xlabel("training iteration"); ax.set_ylabel(ylw); ax.grid(True, alpha=0.22)
+    ax.legend(handles=[Line2D([0], [0], color=dfa_col(50), lw=1.8, label="same DFA (distinct prefixes)"),
+                       Line2D([0], [0], color=dfa_col(50), lw=1.5, ls="--", label="different DFA states")],
+              loc="upper left", fontsize=8.4, frameon=False)
+    ax.set_title("Prefix cosine: same vs. different DFA state", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
     dfa_cbar(fig_t, a4[1])
     ax = a4[2]; h_curves(ax, A, pn, fig=fig, cbar=False); ax.set_ylim(0, 1.0); ax.set_ylabel(ylp)
     ax.set_title("Directions used by DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)

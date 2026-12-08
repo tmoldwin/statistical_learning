@@ -561,12 +561,12 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
         if sfx == "in":
             yt = np.array([F(r, "trie") for r in runs])
             xt, mt, set_ = binned(A["ratio"][s_], yt[s_], EDGES)
-            ax.errorbar(xt, mt, set_, fmt="-o", color="#7B3294", ms=4.2, lw=2.2, capsize=2, zorder=5)
+            ax.errorbar(xt, mt, set_, fmt="-D", color="#7B3294", ms=4.3, lw=2.2, capsize=2, zorder=5)
             if orc:
                 ot = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
                 xo, mo, _ = binned(A["ratio"][s_], ot[s_], EDGES)
                 ax.plot(xo, mo, ":", color="#7B3294", lw=1.6)
-            handles_ef.insert(1, Line2D([0], [0], color="#7B3294", lw=2.2, marker="o", ms=4, label="prefix (trie)"))
+            handles_ef.insert(1, Line2D([0], [0], color="#7B3294", lw=2.2, marker="D", ms=4.3, label="prefix (trie)"))
         ratio_axis(ax); ax.set_ylim(0, 1.05)
         ax.set_ylabel("final decoding (chance-corr.)"); ax.set_title(ttl, **bold)
         ax.legend(handles=handles_ef, loc="lower center", bbox_to_anchor=(0.5, 0.995),
@@ -574,33 +574,34 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
                   handlelength=1.4, columnspacing=0.8)
         label(ax, lb, x=-0.2)
 
-    # G: Active forgetting is cross-boundary
+    # G: Scale-free PC depth (k_80 / d_90) across all (DFA, H)
     ax = G_[2, 0]
-    for key, col, lbl in [
-        ("k1_out", "#D62728", "previous word"),
-        ("k1",     "#444444", "all letters"),
-        ("k1_in",  "#1F77B4", "current word"),
-    ]:
-        y = np.array([peak_minus_final(r, key) for r in runs], float)
-        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-        ax.errorbar(x, m, se, fmt="-o", color=col, ms=4, lw=2, capsize=2, label=lbl)
-    ratio_axis(ax); ax.set_ylim(-0.02, 0.72); ax.set_ylabel("post-peak decay (1-back, peak − final)")
-    ax.set_title("Active forgetting is cross-boundary", **bold)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.8, frameon=False,
-              borderaxespad=0.2, handlelength=1.5, columnspacing=0.9)
+    pdp = RICH / "pc_depth_sweep.json"
+    pd_rows = json.loads(pdp.read_text(encoding="utf-8")) if pdp.exists() else []
+    pc_series = [
+        ("dfa",    "#111111", "s", "DFA"),
+        ("prefix", "#7B3294", "D", "prefix"),
+        ("k1_in",  "#2171B5", "o", "cur 1-back"),
+        ("k2_in",  "#6BAED6", "o", "cur 2-back"),
+        ("k1_out", "#CB181D", "^", "prev 1-back"),
+        ("k2_out", "#FB6A4A", "^", "prev 2-back"),
+    ]
+    if pd_rows:
+        pr_ = np.array([r["ratio"] for r in pd_rows], float)
+        for name, col, mk, lbl in pc_series:
+            y = np.array([r[f"norm_{name}"] for r in pd_rows], float)
+            x, m, se = binned(pr_, y, EDGES)
+            ax.errorbar(x, m, se, fmt=f"-{mk}", color=col, ms=4.3, lw=2.0, capsize=2, label=lbl)
+    ratio_axis(ax); ax.axhline(1.0, color="#444", ls=":", lw=1.3)
+    ax.set_ylim(0, 1.85); ax.set_ylabel(r"PCs needed / $d_{90}$  ($k_{80} / d_{90}$)")
+    ax.set_title("Depth in PC spectrum (all DFA, H)", fontsize=10.6, fontweight="bold", pad=28)
+    ax.legend(handles=[Line2D([0], [0], color="#444", lw=1.3, ls=":", label=r"$k_{80} = d_{90}$ (surface)")],
+              loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=1, fontsize=8.4, frameon=False, borderaxespad=0.2)
     label(ax, "G", x=-0.2)
 
     # H & I: History readout vs top-k PCs (Tight H=16 vs Ample H=100 at DFA=48)
     hp_path = RICH / "history_vs_pcs.json"
     hp_data = json.loads(hp_path.read_text(encoding="utf-8")) if hp_path.exists() else {}
-    pc_series = [
-        ("dfa",    "#111111", "DFA"),
-        ("prefix", "#7B3294", "prefix"),
-        ("k1_in",  "#2171B5", "cur 1-back"),
-        ("k2_in",  "#6BAED6", "cur 2-back"),
-        ("k1_out", "#CB181D", "prev 1-back"),
-        ("k2_out", "#FB6A4A", "prev 2-back"),
-    ]
     for ax_p, H_key, ttl_p, lb_p in [
         (G_[2, 1], "16",  "Top-k PCs: tight (H = 16, DFA = 48)",  "H"),
         (G_[2, 2], "100", "Top-k PCs: ample (H = 100, DFA = 48)", "I"),
@@ -610,10 +611,10 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
             ks_arr = np.array(entry["ks"], float)
             rlist = entry["runs"]
             orcs_p = entry["oracles"]
-            for name, col, lbl in pc_series:
+            for name, col, mk, lbl in pc_series:
                 Y = np.array([r[name] for r in rlist], float)
                 m_p, se_p = np.nanmean(Y, 0), np.nanstd(Y, 0) / np.sqrt(len(rlist))
-                ax_p.plot(ks_arr, m_p, "-o", color=col, lw=2.0, ms=4.0, label=lbl)
+                ax_p.plot(ks_arr, m_p, f"-{mk}", color=col, lw=2.0, ms=4.5, label=lbl)
                 ax_p.fill_between(ks_arr, m_p - se_p, m_p + se_p, color=col, alpha=0.14, lw=0)
                 if name in orcs_p:
                     ax_p.axhline(orcs_p[name], color=col, ls=":", lw=1.2, alpha=0.8)
@@ -622,7 +623,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
         ax_p.set_xlabel("top-k PCs"); ax_p.set_ylabel("linear decoding (chance-corr.)")
         ax_p.set_title(ttl_p, fontsize=10.6, fontweight="bold", pad=28)
         label(ax_p, lb_p, x=-0.2)
-    h_pc = [Line2D([0], [0], color=col, lw=2.0, marker="o", ms=4.0, label=lbl) for _, col, lbl in pc_series]
+    h_pc = [Line2D([0], [0], color=col, lw=2.0, marker=mk, ms=4.8, label=lbl) for _, col, mk, lbl in pc_series]
     G_[2, 1].legend(handles=h_pc[:3], loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3,
                     fontsize=8.3, frameon=False, borderaxespad=0.2, handlelength=1.3, columnspacing=0.7)
     G_[2, 2].legend(handles=h_pc[3:] + [Line2D([0], [0], color="#444", lw=1.3, ls=":", label="oracle")],

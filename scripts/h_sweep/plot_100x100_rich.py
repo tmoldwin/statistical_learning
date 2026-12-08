@@ -470,7 +470,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     plt.rcParams.update(RC)
     fig = plt.figure(figsize=(17, 16.5), facecolor="white", layout="constrained")
     G_ = fig.subplots(3, 3)
-    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: trie, cross-boundary decay, Jacobian contraction
+    # row 1: trajectories + forgetting; row 2: k-back all / same word / previous word; row 3: trie, cross-boundary decay, 3-way carryover geometry
     r1 = [G_[0, 0], G_[0, 1], G_[2, 0]]; r0 = [G_[0, 2], G_[1, 0], G_[1, 1], G_[1, 2]]
     bold = dict(fontsize=10.6, fontweight="bold", pad=22)
 
@@ -560,21 +560,32 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
     label(ax, "H", x=-0.2)
 
     ax = G_[2, 2]
-    jcp = RICH / "jacobian_contraction.json"
-    jc = json.loads(jcp.read_text(encoding="utf-8")) if jcp.exists() else {}
+    cdp = RICH / "carryover_distance.json"
+    cd = json.loads(cdp.read_text(encoding="utf-8")) if cdp.exists() else {}
     for key, col, lbl in [
-        ("j_spec_mid",   "#1F77B4", "within-word"),
-        ("j_spec_start", "#D62728", "word-start"),
-        ("j_spec_end",   "#E07B00", "word-end (boundary)"),
+        ("frac_dfa",        "#222222", "DFA states"),
+        ("frac_trie_extra", "#1F77B4", "current-word prefix"),
+        ("frac_prev",       "#D62728", "previous-word carryover"),
     ]:
-        y = np.array([(jc.get(r.get("_key", ""), {}) or {}).get(key, np.nan) for r in runs], float)
-        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
+        raw = np.array([np.sqrt(max((cd.get(r.get("_key", ""), {}) or {}).get(key, np.nan), 0.0)) for r in runs], float)
+        base = {}
+        for dv in sorted(set(A["dfa"].astype(int))):
+            mb = s_ & np.isfinite(raw) & (A["dfa"] == dv) & (A["H"] == 100)
+            if mb.any():
+                base[dv] = float(np.median(raw[mb]))
+        rel = np.array([
+            raw[i] / base[int(A["dfa"][i])]
+            if int(A["dfa"][i]) in base and base[int(A["dfa"][i])] > 1e-6 else np.nan
+            for i in range(len(runs))
+        ], float)
+        m_use = s_ & (A["dfa"] >= 16)
+        x, m, se = binned(A["ratio"][m_use], rel[m_use], EDGES)
         ax.errorbar(x, m, se, fmt="-o", color=col, ms=4, lw=2, capsize=2, label=lbl)
-    ratio_axis(ax); ax.axhline(1.0, color="#666", ls=":", lw=1.3)
-    ax.set_ylabel(r"local Jacobian norm  $\|J_t\|_2$")
-    ax.set_title("Boundary reset via Jacobian contraction", **bold)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.6, frameon=False,
-              borderaxespad=0.2, handlelength=1.4, columnspacing=0.7)
+    ratio_axis(ax); ax.axhline(1.0, color="#666", ls=":", lw=1.2)
+    ax.set_ylim(0, 1.32); ax.set_ylabel("RMS spread / ample baseline (H = 100)")
+    ax.set_title("Probe-free state geometry (3-way split)", **bold)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.3, frameon=False,
+              borderaxespad=0.2, handlelength=1.3, columnspacing=0.6)
     label(ax, "I", x=-0.2)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)

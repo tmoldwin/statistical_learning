@@ -574,10 +574,9 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
                   handlelength=1.4, columnspacing=0.8)
         label(ax, lb, x=-0.2)
 
-    # G: Scale-free PC depth (k_80 / d_90) across all (DFA, H)
-    ax = G_[2, 0]
-    pdp = RICH / "pc_depth_sweep.json"
-    pd_rows = json.loads(pdp.read_text(encoding="utf-8")) if pdp.exists() else []
+    # G & H: History readout vs top-k PCs (Tight H=16 vs Ample H=100 at DFA=48; mirrors A & B)
+    hp_path = RICH / "history_vs_pcs.json"
+    hp_data = json.loads(hp_path.read_text(encoding="utf-8")) if hp_path.exists() else {}
     pc_series = [
         ("dfa",    "#111111", "s", "DFA"),
         ("prefix", "#7B3294", "D", "prefix"),
@@ -586,25 +585,9 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
         ("k1_out", "#CB181D", "^", "prev 1-back"),
         ("k2_out", "#FB6A4A", "^", "prev 2-back"),
     ]
-    if pd_rows:
-        pr_ = np.array([r["ratio"] for r in pd_rows], float)
-        for name, col, mk, lbl in pc_series:
-            y = np.array([r[f"norm_{name}"] for r in pd_rows], float)
-            x, m, se = binned(pr_, y, EDGES)
-            ax.errorbar(x, m, se, fmt=f"-{mk}", color=col, ms=4.3, lw=2.0, capsize=2, label=lbl)
-    ratio_axis(ax); ax.axhline(1.0, color="#444", ls=":", lw=1.3)
-    ax.set_ylim(0, 1.85); ax.set_ylabel(r"PCs needed / $d_{90}$  ($k_{80} / d_{90}$)")
-    ax.set_title("Depth in PC spectrum (all DFA, H)", fontsize=10.6, fontweight="bold", pad=28)
-    ax.legend(handles=[Line2D([0], [0], color="#444", lw=1.3, ls=":", label=r"$k_{80} = d_{90}$ (surface)")],
-              loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=1, fontsize=8.4, frameon=False, borderaxespad=0.2)
-    label(ax, "G", x=-0.2)
-
-    # H & I: History readout vs top-k PCs (Tight H=16 vs Ample H=100 at DFA=48)
-    hp_path = RICH / "history_vs_pcs.json"
-    hp_data = json.loads(hp_path.read_text(encoding="utf-8")) if hp_path.exists() else {}
     for ax_p, H_key, ttl_p, lb_p in [
-        (G_[2, 1], "16",  "Top-k PCs: tight (H = 16, DFA = 48)",  "H"),
-        (G_[2, 2], "100", "Top-k PCs: ample (H = 100, DFA = 48)", "I"),
+        (G_[2, 0], "16",  "Top-k PCs: tight (H = 16, DFA = 48)",  "G"),
+        (G_[2, 1], "100", "Top-k PCs: ample (H = 100, DFA = 48)", "H"),
     ]:
         entry = hp_data.get(H_key)
         if entry:
@@ -624,11 +607,28 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
         ax_p.set_title(ttl_p, fontsize=10.6, fontweight="bold", pad=28)
         label(ax_p, lb_p, x=-0.2)
     h_pc = [Line2D([0], [0], color=col, lw=2.0, marker=mk, ms=4.8, label=lbl) for _, col, mk, lbl in pc_series]
-    G_[2, 1].legend(handles=h_pc[:3], loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3,
+    G_[2, 0].legend(handles=h_pc[:3], loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3,
                     fontsize=8.3, frameon=False, borderaxespad=0.2, handlelength=1.3, columnspacing=0.7)
-    G_[2, 2].legend(handles=h_pc[3:] + [Line2D([0], [0], color="#444", lw=1.3, ls=":", label="oracle")],
+    G_[2, 1].legend(handles=h_pc[3:] + [Line2D([0], [0], color="#444", lw=1.3, ls=":", label="oracle")],
                     loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=4,
                     fontsize=8.0, frameon=False, borderaxespad=0.2, handlelength=1.1, columnspacing=0.5)
+
+    # I: Scale-free PC depth summary (k_80 / d_90) across all (DFA, H) — mirrors C
+    ax = G_[2, 2]
+    pdp = RICH / "pc_depth_sweep.json"
+    pd_rows = json.loads(pdp.read_text(encoding="utf-8")) if pdp.exists() else []
+    if pd_rows:
+        pr_ = np.array([r["ratio"] for r in pd_rows], float)
+        for name, col, mk, lbl in pc_series:
+            y = np.array([r[f"norm_{name}"] for r in pd_rows], float)
+            x, m, se = binned(pr_, y, EDGES)
+            ax.errorbar(x, m, se, fmt=f"-{mk}", color=col, ms=4.3, lw=2.0, capsize=2, label=lbl)
+    ratio_axis(ax); ax.axhline(1.0, color="#444", ls=":", lw=1.3)
+    ax.set_ylim(0, 1.85); ax.set_ylabel(r"PCs needed / $d_{90}$  ($k_{80} / d_{90}$)")
+    ax.set_title("Depth in PC spectrum (all DFA, H)", fontsize=10.6, fontweight="bold", pad=28)
+    ax.legend(handles=[Line2D([0], [0], color="#444", lw=1.3, ls=":", label=r"$k_{80} = d_{90}$ (surface)")],
+              loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=1, fontsize=8.4, frameon=False, borderaxespad=0.2)
+    label(ax, "I", x=-0.2)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)
 

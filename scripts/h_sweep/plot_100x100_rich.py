@@ -408,7 +408,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax = a4[0]; h_curves(ax, A, dw, fig=fig, cbar=False)
     ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
     ax.set_title("Distance: same DFA (distinct prefixes)", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
-    heat_inset(fig, ax, d, g_dw, "viridis", [0.11, 0.62, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
+    heat_inset(fig, ax, d, g_dw, "magma", [0.11, 0.62, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
 
     ax = a4[2]
     hs_all = sorted(set(A["H"].astype(int)))
@@ -426,7 +426,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.errorbar(x_eb, m_eb, se_eb, fmt="-o", color="#111111", ms=4.2, lw=2.2, capsize=2, zorder=5)
     ratio_axis(ax); ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
     ax.set_title("Distance: different DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
-    heat_inset(fig, ax, d, g_db, "viridis", [0.58, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
+    heat_inset(fig, ax, d, g_db, "magma", [0.58, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
 
     # Fig 4F: same DFA over training (viridis solid) vs different DFA (Oranges/Reds dashed)
     ds_all = sorted(set(A["dfa"].astype(int)))

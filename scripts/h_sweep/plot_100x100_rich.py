@@ -401,28 +401,19 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ylw = r"per-unit RMS distance  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$"
     ylp = "directions used by state centroids" + chr(10) + "(PR / min(K−1, H))"
 
-    # Fig 3D & 3E: two full square DFA x H heatmaps (d_within vs d_between) on a shared [0, 1.3] scale
+    # Fig 3D & 3E: line plots per H (matching A-C) + square DFA x H heatmap insets on shared [0, 1.35] scale
     g_dw = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("within") or [np.nan])[-1])
     g_db = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("between") or [np.nan])[-1])
-    hs_g, ds_g = d["h_values"], d["dfa_targets"]
-    cmap_d = plt.cm.viridis.copy(); cmap_d.set_bad("#CCCCCC")
-    for idx_h, (ax_h, grid_, title_h, lb_h) in enumerate([
-        (a4[0], g_dw, "Distance: same DFA (distinct prefixes)", "D"),
-        (a4[2], g_db, "Distance: different DFA states", "E"),
-    ]):
-        im_h = ax_h.imshow(grid_, origin="lower", aspect="equal", cmap=cmap_d, vmin=0.0, vmax=1.3,
-                           extent=[hs_g[0], hs_g[-1], ds_g[0], ds_g[-1]], interpolation="nearest")
-        ax_h.plot([hs_g[0], hs_g[-1]], [hs_g[0], hs_g[-1]], "--", color=DIAG, lw=1.4)
-        ax_h.set_title(title_h, fontsize=10.6, fontweight="bold")
-        ax_h.set_xlabel("hidden size H")
-        ax_h.set_ylabel("minimal DFA states")
-        ax_h.set_xticks([4, 25, 50, 75, 100]); ax_h.set_yticks([4, 25, 50, 75, 100])
-        ax_h.spines["top"].set_visible(True); ax_h.spines["right"].set_visible(True)
-        label(ax_h, lb_h, x=-0.2)
-        if idx_h == 1:
-            cb_d = fig.colorbar(im_h, ax=ax_h, fraction=0.046, pad=0.04)
-            cb_d.set_ticks([0.0, 0.65, 1.3]); cb_d.ax.tick_params(labelsize=8.8)
-            cb_d.set_label(r"per-unit RMS dist  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$", fontsize=8.8)
+
+    ax = a4[0]; h_curves(ax, A, dw, fig=fig, cbar=False)
+    ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
+    ax.set_title("Distance: same DFA (distinct prefixes)", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
+    heat_inset(fig, ax, d, g_dw, "viridis", [0.11, 0.62, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
+
+    ax = a4[2]; h_curves(ax, A, db, fig=fig, cbar=False)
+    ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
+    ax.set_title("Distance: different DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
+    heat_inset(fig, ax, d, g_db, "viridis", [0.58, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
 
     # Fig 4F: same DFA over training (viridis solid) vs different DFA (Oranges/Reds dashed)
     ds_all = sorted(set(A["dfa"].astype(int)))

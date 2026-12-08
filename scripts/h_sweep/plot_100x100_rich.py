@@ -545,7 +545,7 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
               loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False, borderaxespad=0.2)
     label(ax, "D", x=-0.2)
 
-    for ax, sfx, ttl, lb, pos in [(r0[2], "in", "Same-word k-back letter decoding", "E", [0.12, 0.74, 0.24, 0.24]),
+    for ax, sfx, ttl, lb, pos in [(r0[2], "in", "Same-word k-back & prefix decoding", "E", [0.12, 0.74, 0.24, 0.24]),
                                   (r0[3], "out", "Previous-word k-back letter decoding", "F", [0.12, 0.74, 0.24, 0.24])]:
         for k in (1, 2, 3, 4):
             key = f"k{k}_{sfx}"
@@ -556,12 +556,22 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
                 o = np.array([orc[str(r["vid"])].get(key) for r in runs], float)
                 x, m, _ = binned(A["ratio"][s_], o[s_], EDGES)
                 ax.plot(x, m, ":", color=K_COLS[k], lw=1.5)
+        handles_ef = [Line2D([0], [0], color="#444", lw=2, marker="o", ms=4, label="network"),
+                      Line2D([0], [0], color="#444", lw=1.5, ls=":", label="DFA-only oracle")]
+        if sfx == "in":
+            yt = np.array([F(r, "trie") for r in runs])
+            xt, mt, set_ = binned(A["ratio"][s_], yt[s_], EDGES)
+            ax.errorbar(xt, mt, set_, fmt="-o", color="#7B3294", ms=4.2, lw=2.2, capsize=2, zorder=5)
+            if orc:
+                ot = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
+                xo, mo, _ = binned(A["ratio"][s_], ot[s_], EDGES)
+                ax.plot(xo, mo, ":", color="#7B3294", lw=1.6)
+            handles_ef.insert(1, Line2D([0], [0], color="#7B3294", lw=2.2, marker="o", ms=4, label="prefix (trie)"))
         ratio_axis(ax); ax.set_ylim(0, 1.05)
-        ax.set_ylabel("final letter decoding (chance-corr.)"); ax.set_title(ttl, **bold)
-        ax.legend(handles=[Line2D([0], [0], color="#444", lw=2, marker="o", ms=4, label="network"),
-                           Line2D([0], [0], color="#444", lw=1.5, ls=":", label="DFA-only oracle")],
-                  loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=2, fontsize=8.8, frameon=False,
-                  borderaxespad=0.2)
+        ax.set_ylabel("final decoding (chance-corr.)"); ax.set_title(ttl, **bold)
+        ax.legend(handles=handles_ef, loc="lower center", bbox_to_anchor=(0.5, 0.995),
+                  ncol=len(handles_ef), fontsize=8.6, frameon=False, borderaxespad=0.2,
+                  handlelength=1.4, columnspacing=0.8)
         label(ax, lb, x=-0.2)
 
     # G: Active forgetting is cross-boundary
@@ -580,70 +590,44 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
               borderaxespad=0.2, handlelength=1.5, columnspacing=0.9)
     label(ax, "G", x=-0.2)
 
-    # H: Probe-free state geometry (3-way split)
-    ax = G_[2, 1]
-    cdp = RICH / "carryover_distance.json"
-    cd = json.loads(cdp.read_text(encoding="utf-8")) if cdp.exists() else {}
-    for key, col, lbl in [
-        ("frac_dfa",        "#222222", "DFA states"),
-        ("frac_trie_extra", "#1F77B4", "current-word prefix"),
-        ("frac_prev",       "#D62728", "previous-word carryover"),
-    ]:
-        raw = np.array([np.sqrt(max((cd.get(r.get("_key", ""), {}) or {}).get(key, np.nan), 0.0)) for r in runs], float)
-        base = {}
-        for dv in sorted(set(A["dfa"].astype(int))):
-            mb = s_ & np.isfinite(raw) & (A["dfa"] == dv) & (A["H"] == 100)
-            if mb.any():
-                base[dv] = float(np.median(raw[mb]))
-        rel = np.array([
-            raw[i] / base[int(A["dfa"][i])]
-            if int(A["dfa"][i]) in base and base[int(A["dfa"][i])] > 1e-6 else np.nan
-            for i in range(len(runs))
-        ], float)
-        m_use = s_ & (A["dfa"] >= 16)
-        x, m, se = binned(A["ratio"][m_use], rel[m_use], EDGES)
-        ax.errorbar(x, m, se, fmt="-o", color=col, ms=4, lw=2, capsize=2, label=lbl)
-    ratio_axis(ax); ax.axhline(1.0, color="#666", ls=":", lw=1.2)
-    ax.set_ylim(0, 1.32); ax.set_ylabel("RMS spread / ample baseline (H = 100)")
-    ax.set_title("Probe-free state geometry (3-way split)", **bold)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3, fontsize=8.3, frameon=False,
-              borderaxespad=0.2, handlelength=1.3, columnspacing=0.6)
-    label(ax, "H", x=-0.2)
-
-    # I: Trie-state decoding (with mean +/- s.e.m. and minimal-DFA reference)
-    ax = r1[2]
-    y = np.array([F(r, "trie") for r in runs])
-    y_dfa = np.array([F(r, "dfa") for r in runs])
-    for dv in sorted(set(A["dfa"].astype(int))):
-        m_ = s_ & np.isfinite(y) & (A["dfa"] == dv)
-        if m_.sum() < 2:
-            continue
-        hs_ = np.array(sorted(set(A["H"][m_])))
-        mu = np.array([np.median(y[m_ & (A["H"] == h)]) for h in hs_])
-        ax.plot(dv / hs_, mu, "-", color=dfa_col(dv), lw=1.1, alpha=0.55)
-    x_t, m_t, se_t = binned(A["ratio"][s_], y[s_], EDGES)
-    ax.errorbar(x_t, m_t, se_t, fmt="-o", color="#111111", ms=4.2, lw=2.2, capsize=2, zorder=5)
-    x_d, m_d, _ = binned(A["ratio"][s_], y_dfa[s_], EDGES)
-    ax.plot(x_d, m_d, "-.", color="#D62728", lw=1.8, zorder=4)
-    handles_i = [
-        Line2D([0], [0], color="#D62728", lw=1.8, ls="-.", label="DFA"),
-        Line2D([0], [0], color="#111111", lw=2.2, marker="o", ms=4, label="trie mean"),
-        Line2D([0], [0], color=dfa_col(60), lw=1.4, label="per DFA"),
+    # H & I: History readout vs top-k PCs (Tight H=16 vs Ample H=100 at DFA=48)
+    hp_path = RICH / "history_vs_pcs.json"
+    hp_data = json.loads(hp_path.read_text(encoding="utf-8")) if hp_path.exists() else {}
+    pc_series = [
+        ("dfa",    "#111111", "DFA"),
+        ("prefix", "#7B3294", "prefix"),
+        ("k1_in",  "#2171B5", "cur 1-back"),
+        ("k2_in",  "#6BAED6", "cur 2-back"),
+        ("k1_out", "#CB181D", "prev 1-back"),
+        ("k2_out", "#FB6A4A", "prev 2-back"),
     ]
-    if orc:
-        o = np.array([orc[str(r["vid"])]["trie"] for r in runs], float)
-        x_o, m_o, _ = binned(A["ratio"][s_], o[s_], EDGES)
-        ax.plot(x_o, m_o, ":", color="#444", lw=2)
-        handles_i.append(Line2D([0], [0], color="#444", lw=2, ls=":", label="oracle"))
-    ax.legend(handles=handles_i, loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=4,
-              fontsize=8.3, frameon=False, borderaxespad=0.2, handlelength=1.2, columnspacing=0.6)
-    ratio_axis(ax); ax.set_ylim(0.72, 1.02); ax.set_ylabel("state decoding (chance-corr.)")
-    ax.set_title("Trie-state decoding", **bold); label(ax, "I", x=-0.2)
-    cax = ax.inset_axes([0.08, 0.11, 0.40, 0.04])
-    cb_ = fig.colorbar(plt.cm.ScalarMappable(norm=DFA_NORM, cmap=matplotlib.colors.LinearSegmentedColormap.from_list(
-        "b", [dfa_col(v) for v in np.linspace(0, 100, 64)])), cax=cax, orientation="horizontal")
-    cb_.set_ticks([0, 50, 100]); cb_.ax.tick_params(labelsize=8.5)
-    cb_.set_label("minimal DFA states (line colour)", fontsize=8.5)
+    for ax_p, H_key, ttl_p, lb_p in [
+        (G_[2, 1], "16",  "Top-k PCs: tight (H = 16, DFA = 48)",  "H"),
+        (G_[2, 2], "100", "Top-k PCs: ample (H = 100, DFA = 48)", "I"),
+    ]:
+        entry = hp_data.get(H_key)
+        if entry:
+            ks_arr = np.array(entry["ks"], float)
+            rlist = entry["runs"]
+            orcs_p = entry["oracles"]
+            for name, col, lbl in pc_series:
+                Y = np.array([r[name] for r in rlist], float)
+                m_p, se_p = np.nanmean(Y, 0), np.nanstd(Y, 0) / np.sqrt(len(rlist))
+                ax_p.plot(ks_arr, m_p, "-o", color=col, lw=2.0, ms=4.0, label=lbl)
+                ax_p.fill_between(ks_arr, m_p - se_p, m_p + se_p, color=col, alpha=0.14, lw=0)
+                if name in orcs_p:
+                    ax_p.axhline(orcs_p[name], color=col, ls=":", lw=1.2, alpha=0.8)
+            ax_p.set_xlim(0.5, float(H_key) + (0.8 if H_key == "16" else 3))
+        ax_p.set_ylim(-0.02, 1.05); ax_p.grid(True, alpha=0.22)
+        ax_p.set_xlabel("top-k PCs"); ax_p.set_ylabel("linear decoding (chance-corr.)")
+        ax_p.set_title(ttl_p, fontsize=10.6, fontweight="bold", pad=28)
+        label(ax_p, lb_p, x=-0.2)
+    h_pc = [Line2D([0], [0], color=col, lw=2.0, marker="o", ms=4.0, label=lbl) for _, col, lbl in pc_series]
+    G_[2, 1].legend(handles=h_pc[:3], loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=3,
+                    fontsize=8.3, frameon=False, borderaxespad=0.2, handlelength=1.3, columnspacing=0.7)
+    G_[2, 2].legend(handles=h_pc[3:] + [Line2D([0], [0], color="#444", lw=1.3, ls=":", label="oracle")],
+                    loc="lower center", bbox_to_anchor=(0.5, 0.995), ncol=4,
+                    fontsize=8.0, frameon=False, borderaxespad=0.2, handlelength=1.1, columnspacing=0.5)
 
     sn = np.maximum(np.array(d["snap_steps"]), 30)
 

@@ -401,35 +401,28 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ylw = r"per-unit RMS distance  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$"
     ylp = "directions used by state centroids" + chr(10) + "(PR / min(K−1, H))"
 
-    # Fig 3D: two side-by-side DFA x H heatmaps (d_within vs d_between) on a shared [0, 1.3] scale
-    ax = a4[0]; ax.axis("off")
-    ax.set_title("Prefix distance: same vs. different DFA state", fontsize=10.6, fontweight="bold", pad=14)
-    label(ax, "D", x=-0.2)
+    # Fig 3D & 3E: two full square DFA x H heatmaps (d_within vs d_between) on a shared [0, 1.3] scale
     g_dw = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("within") or [np.nan])[-1])
     g_db = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("between") or [np.nan])[-1])
     hs_g, ds_g = d["h_values"], d["dfa_targets"]
     cmap_d = plt.cm.viridis.copy(); cmap_d.set_bad("#CCCCCC")
-    im_last = None
-    for idx_h, (grid_, sub_t, xpos) in enumerate([
-        (g_dw, "same DFA\n(distinct prefixes)", 0.00),
-        (g_db, "different DFA\nstates", 0.47),
+    for idx_h, (ax_h, grid_, title_h, lb_h) in enumerate([
+        (a4[0], g_dw, "Distance: same DFA (distinct prefixes)", "D"),
+        (a4[2], g_db, "Distance: different DFA states", "E"),
     ]):
-        sub = ax.inset_axes([xpos, 0.06, 0.42, 0.80])
-        im_last = sub.imshow(grid_, origin="lower", aspect="auto", cmap=cmap_d, vmin=0.0, vmax=1.3,
-                             extent=[hs_g[0], hs_g[-1], ds_g[0], ds_g[-1]], interpolation="nearest")
-        sub.plot([hs_g[0], hs_g[-1]], [hs_g[0], hs_g[-1]], "--", color=DIAG, lw=1.2)
-        sub.set_title(sub_t, fontsize=9.2, fontweight="bold", pad=4)
-        sub.set_xlabel("hidden size H", fontsize=9.2)
-        sub.set_xticks([4, 50, 100]); sub.set_yticks([4, 50, 100])
-        if idx_h == 0:
-            sub.set_ylabel("minimal DFA states", fontsize=9.5)
-        else:
-            sub.set_yticklabels([])
-        sub.spines["top"].set_visible(True); sub.spines["right"].set_visible(True)
-    cax_d = ax.inset_axes([0.92, 0.06, 0.035, 0.80])
-    cb_d = fig.colorbar(im_last, cax=cax_d)
-    cb_d.set_ticks([0.0, 0.65, 1.3]); cb_d.ax.tick_params(labelsize=8.8)
-    cb_d.set_label(r"per-unit RMS dist  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$", fontsize=8.8)
+        im_h = ax_h.imshow(grid_, origin="lower", aspect="equal", cmap=cmap_d, vmin=0.0, vmax=1.3,
+                           extent=[hs_g[0], hs_g[-1], ds_g[0], ds_g[-1]], interpolation="nearest")
+        ax_h.plot([hs_g[0], hs_g[-1]], [hs_g[0], hs_g[-1]], "--", color=DIAG, lw=1.4)
+        ax_h.set_title(title_h, fontsize=10.6, fontweight="bold")
+        ax_h.set_xlabel("hidden size H")
+        ax_h.set_ylabel("minimal DFA states")
+        ax_h.set_xticks([4, 25, 50, 75, 100]); ax_h.set_yticks([4, 25, 50, 75, 100])
+        ax_h.spines["top"].set_visible(True); ax_h.spines["right"].set_visible(True)
+        label(ax_h, lb_h, x=-0.2)
+        if idx_h == 1:
+            cb_d = fig.colorbar(im_h, ax=ax_h, fraction=0.046, pad=0.04)
+            cb_d.set_ticks([0.0, 0.65, 1.3]); cb_d.ax.tick_params(labelsize=8.8)
+            cb_d.set_label(r"per-unit RMS dist  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$", fontsize=8.8)
 
     # Fig 4F: same DFA over training (viridis solid) vs different DFA (Oranges/Reds dashed)
     ds_all = sorted(set(A["dfa"].astype(int)))
@@ -449,8 +442,6 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
               loc="upper left", fontsize=8.4, frameon=False)
     ax.set_title("Prefix distance: same vs. different DFA state", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
     dfa_cbar(fig_t, a4[1])
-    ax = a4[2]; h_curves(ax, A, pn, fig=fig, cbar=False); ax.set_ylim(0, 1.0); ax.set_ylabel(ylp)
-    ax.set_title("Directions used by DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
     ax = a4[3]; dfa_lines(ax, A, get_p, sn); ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.0)
     ax.set_xlabel("training iteration"); ax.set_ylabel(ylp); ax.grid(True, alpha=0.22); ax.set_title("DFA states collapse, then spread out", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.25)
 

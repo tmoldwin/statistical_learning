@@ -428,23 +428,16 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_title("Distance: different DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
     heat_inset(fig, ax, d, g_db, "magma", [0.58, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
 
-    # Fig 4F: same DFA over training (viridis solid) vs different DFA (Oranges/Reds dashed)
-    ds_all = sorted(set(A["dfa"].astype(int)))
-    ax = a4[1]; dfa_lines(ax, A, get_dw, sn)
-    R_CMAP = plt.cm.OrRd
-    for dv in ds_all:
-        rr = [r for r in A["runs"] if r["iters_to_solve"] is not None and r["dfa_n"] == dv]
-        if not rr:
-            continue
-        ys = np.array([get_db(r) for r in rr], float)
-        col_r = R_CMAP(0.32 + 0.60 * (dv - min(ds_all)) / max(1, max(ds_all) - min(ds_all)))
-        ax.plot(sn(ys.shape[1]), np.nanmedian(ys, 0), "--", color=col_r, lw=1.2, alpha=0.8)
-    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.35)
-    ax.set_xlabel("training iteration"); ax.set_ylabel(ylw); ax.grid(True, alpha=0.22)
-    ax.legend(handles=[Line2D([0], [0], color=dfa_col(50), lw=2.0, label="same DFA (distinct prefixes)"),
-                       Line2D([0], [0], color=R_CMAP(0.70), lw=1.8, ls="--", label="different DFA states")],
-              loc="upper left", fontsize=8.4, frameon=False)
-    ax.set_title("Prefix distance: same vs. different DFA state", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
+    # Fig 4F: between - within DFA distance over training (viridis by DFA size)
+    get_diff = lambda r: [b - w if (w is not None and b is not None) else np.nan
+                          for w, b in zip(get_dw(r), get_db(r))]
+    ax = a4[1]; dfa_lines(ax, A, get_diff, sn)
+    ax.axhline(0.0, color="#666666", ls=":", lw=1.0, alpha=0.8)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"])
+    ax.set_xlabel("training iteration")
+    ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
+    ax.grid(True, alpha=0.22)
+    ax.set_title("Between − within DFA distance", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
     dfa_cbar(fig_t, a4[1])
     ax = a4[3]; dfa_lines(ax, A, get_p, sn); ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.0)
     ax.set_xlabel("training iteration"); ax.set_ylabel(ylp); ax.grid(True, alpha=0.22); ax.set_title("DFA states collapse, then spread out", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.25)

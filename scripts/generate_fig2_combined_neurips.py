@@ -284,19 +284,19 @@ def main() -> None:
         bars.append((f"{k} back" if k > 0 else "0 back\n(cur)", f"k{k}", K_COLS_U[k], sm_k, ~sm_k))
 
     orc_diff = {}
-    bw = 0.34
+    bw = 0.25
     for i, (_, key_b, col, w_mask, b_mask) in enumerate(bars):
         w_val = float(D_t[iu_t[w_mask], ju_t[w_mask]].mean())
         b_val = float(D_t[iu_t[b_mask], ju_t[b_mask]].mean())
         ow_val = float(D_orc[iu_t[w_mask], ju_t[w_mask]].mean())
         ob_val = float(D_orc[iu_t[b_mask], ju_t[b_mask]].mean())
         orc_diff[key_b] = ob_val - ow_val
-        axE.bar(i - bw / 2, w_val, width=bw, color=col, alpha=0.95, edgecolor="#222222", lw=0.5, zorder=3)
-        axE.bar(i + bw / 2, b_val, width=bw, color=col, alpha=0.35, edgecolor=col, lw=0.6, zorder=3)
-        axE.plot([i - bw, i], [ow_val, ow_val], color="#111111", ls=":", lw=1.6, zorder=5)
-        axE.text(i - bw / 2, max(w_val, ow_val) + 0.018, f"{w_val:.2f}", ha="center", va="bottom", fontsize=8.4,
+        axE.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor="#222222", lw=0.5, zorder=3)
+        axE.bar(i, b_val, width=bw, color=col, alpha=0.40, edgecolor=col, lw=0.6, zorder=3)
+        axE.bar(i + bw, sh_val, width=bw, color=col, alpha=0.18, edgecolor=col, lw=0.7, hatch="//", zorder=3)
+        axE.plot([i - 1.5 * bw, i - 0.5 * bw], [ow_val, ow_val], color="#111111", ls=":", lw=1.6, zorder=5)
+        axE.text(i - bw, max(w_val, ow_val) + 0.018, f"{w_val:.2f}", ha="center", va="bottom", fontsize=8.0,
                  fontweight="bold", color=col if col != "#A6D96A" else "#4D7A22")
-    axE.axhline(sh_val, color="#666666", ls="--", lw=1.1, alpha=0.85, zorder=4)
     axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=9.0)
     axE.set_ylabel(r"per-unit RMS distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$", fontsize=9.6)
     axE.tick_params(axis="y", labelsize=9.6)
@@ -304,10 +304,10 @@ def main() -> None:
     axE.set_title("Single-timestep population distance", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.95, edgecolor="#222222", label="within"),
-        Patch(facecolor="#444444", alpha=0.35, edgecolor="#444444", label="between"),
+        Patch(facecolor="#444444", alpha=0.40, edgecolor="#444444", label="between"),
+        Patch(facecolor="#444444", alpha=0.18, edgecolor="#444444", hatch="//", label="shuffle"),
         Line2D([0], [0], color="#111111", lw=1.6, ls=":", label="DFA oracle"),
-        Line2D([0], [0], color="#666666", lw=1.2, ls="--", label=f"shuffle ({sh_val:.2f})"),
-    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0, ncol=2, columnspacing=0.8)
+    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0, ncol=4, columnspacing=0.65, handlelength=1.2)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
     # ---- Panel F (Row 2, Col 1): Linear decoding over training (same cv_cc_logreg probe as Figs. 4-5) ----
@@ -318,11 +318,11 @@ def main() -> None:
     orcs_f = traj["oracles"]
 
     for k in (0, 1, 2):
-        axF.plot(it_t, traj[f"k{k}"], color=K_COLS_U[k], lw=2.0, ls="-", zorder=4)
+        axF.plot(it_t, traj[f"k{k}"], color=K_COLS_U[k], lw=2.0, ls="--", zorder=4)
         axF.axhline(orcs_f[f"k{k}"], color=K_COLS_U[k], ls=":", lw=1.4, alpha=0.9, zorder=3)
-    axF.plot(it_t, traj["prefix"], color=COL_PREF_U, lw=2.5, ls="-.", zorder=6)
+    axF.plot(it_t, traj["prefix"], color=COL_PREF_U, lw=2.5, ls="-", zorder=6)
     axF.axhline(orcs_f["prefix"], color=COL_PREF_U, ls=":", lw=1.4, alpha=0.9, zorder=3)
-    axF.plot(it_t, traj["dfa"], color=COL_DFA_U, lw=2.5, ls="-.", zorder=6)
+    axF.plot(it_t, traj["dfa"], color=COL_DFA_U, lw=2.5, ls="-", zorder=6)
     axF.set_xlim(0, it_t[-1]); axF.set_ylim(-0.02, 1.05); axF.grid(True, alpha=0.24)
     axF.set_xlabel("training iteration", fontsize=10.8)
     axF.set_ylabel("linear decoding (chance-corr.)", fontsize=9.8)
@@ -335,19 +335,19 @@ def main() -> None:
     axF2.spines["right"].set_color("#666666")
     m_it = np.asarray(npz["metric_iterations"], float)
     m_we = np.asarray(npz["metric_word_err"], float)
-    axF2.plot(m_it, m_we, color="#666666", ls="--", lw=1.6, alpha=0.85, zorder=3)
+    axF2.plot(m_it, m_we, color="#777777", ls="-.", lw=1.5, alpha=0.85, zorder=3)
     axF2.set_ylim(-0.03, 1.05)
     axF2.set_ylabel("word error", fontsize=10.0, color="#555555")
     axF2.tick_params(axis="y", labelsize=9.0, colors="#555555")
 
     axF.legend(handles=[
-        Line2D([0], [0], color=COL_PREF_U, lw=2.2, ls="-.", label="prefix"),
-        Line2D([0], [0], color=COL_DFA_U, lw=2.2, ls="-.", label="min. DFA"),
+        Line2D([0], [0], color=COL_PREF_U, lw=2.3, ls="-", label="prefix"),
+        Line2D([0], [0], color=COL_DFA_U, lw=2.3, ls="-", label="min. DFA"),
         Line2D([0], [0], color="#444444", lw=1.4, ls=":", label="DFA oracle"),
-        Line2D([0], [0], color="#666666", lw=1.5, ls="--", label="word err"),
-        Line2D([0], [0], color=K_COLS_U[0], lw=2.0, label="0 back (cur)"),
-        Line2D([0], [0], color=K_COLS_U[1], lw=2.0, label="1 back"),
-        Line2D([0], [0], color=K_COLS_U[2], lw=2.0, label="2 back"),
+        Line2D([0], [0], color="#777777", lw=1.5, ls="-.", label="word err"),
+        Line2D([0], [0], color=K_COLS_U[0], lw=2.0, ls="--", label="0 back (cur)"),
+        Line2D([0], [0], color=K_COLS_U[1], lw=2.0, ls="--", label="1 back"),
+        Line2D([0], [0], color=K_COLS_U[2], lw=2.0, ls="--", label="2 back"),
     ], loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=4, frameon=False,
        fontsize=7.6, handlelength=1.4, columnspacing=0.7, borderaxespad=0.15)
     axF.text(-0.18, 1.18, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")

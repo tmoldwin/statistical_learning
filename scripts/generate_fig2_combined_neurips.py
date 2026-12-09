@@ -310,46 +310,73 @@ def main() -> None:
     ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0, ncol=4, columnspacing=0.65, handlelength=1.2)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
-    # ---- Panel F (Row 2, Col 1): Linear decoding over training (same cv_cc_logreg probe as Figs. 4-5) ----
-    import json
+    # ---- Panel F (Row 2, Col 1): Linear decoding vs top-k PCs (same cv_cc_logreg probe as Figs. 4-5) ----
+    sys.path.insert(0, str(REPO / "scripts" / "h_sweep"))
+    from probe_utils import cv_cc_logreg
     axF = fig.add_subplot(outer[2, 1])
-    traj = json.loads((REPO / "experiments" / "seven_word_c3_demo_ns" / "dec_traj_seed1.json").read_text(encoding="utf-8"))
-    it_t = np.asarray(traj["iters"], float)
-    orcs_f = traj["oracles"]
 
-    for k in (0, 1, 2):
-        axF.plot(it_t, traj[f"k{k}"], color=K_COLS_U[k], lw=2.0, ls="--", zorder=4)
-        axF.axhline(orcs_f[f"k{k}"], color=K_COLS_U[k], ls=":", lw=1.4, alpha=0.9, zorder=3)
-    axF.plot(it_t, traj["prefix"], color=COL_PREF_U, lw=2.5, ls="-", zorder=6)
-    axF.axhline(orcs_f["prefix"], color=COL_PREF_U, ls=":", lw=1.4, alpha=0.9, zorder=3)
-    axF.plot(it_t, traj["dfa"], color=COL_DFA_U, lw=2.5, ls="-", zorder=6)
-    axF.set_xlim(0, it_t[-1]); axF.set_ylim(-0.02, 1.05); axF.grid(True, alpha=0.24)
-    axF.set_xlabel("training iteration", fontsize=10.8)
+    sl_f = slice(4, len(hs_all))
+    X_f = hs_all[sl_f]
+    Xc_f = X_f - X_f.mean(0, keepdims=True)
+    _, _, Vt_f = np.linalg.svd(Xc_f, full_matrices=False)
+    Z_f = Xc_f @ Vt_f.T
+    H_f = X_f.shape[1]
+
+    dfa_raw_f = list(lbl_all["dfa"][sl_f])
+    pref_raw_f = list(lbl_all["prefix"][sl_f])
+    ch_all_f = list(lbl_all["char"])
+    n_f = len(dfa_raw_f)
+    k_raw_f = {k: ch_all_f[4 - k : 4 - k + n_f] for k in (0, 1, 2)}
+
+    _, y_dfa_f = np.unique(np.array(dfa_raw_f), return_inverse=True)
+    _, y_pref_f = np.unique(np.array(pref_raw_f), return_inverse=True)
+    y_k_f = {k: np.unique(np.array(k_raw_f[k]), return_inverse=True)[1] for k in (0, 1, 2)}
+
+    orcs_f = {
+        "prefix": float(empirical_oracle_cc(dfa_raw_f, pref_raw_f)),
+        "k0": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[0])),
+        "k1": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[1])),
+        "k2": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[2])),
+    }
+
+    ks_f = np.array([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20], dtype=int)
+    x_brk_f, x_full_f = 21.9, 23.8
+
+    pc_targets = [
+        ("dfa",    y_dfa_f,  COL_DFA_U,  "-",  2.5, None,           6),
+        ("prefix", y_pref_f, COL_PREF_U, "-",  2.5, orcs_f["prefix"], 6),
+        ("k0",     y_k_f[0], K_COLS_U[0], "--", 2.0, orcs_f["k0"],   4),
+        ("k1",     y_k_f[1], K_COLS_U[1], "--", 2.0, orcs_f["k1"],   4),
+        ("k2",     y_k_f[2], K_COLS_U[2], "--", 2.0, orcs_f["k2"],   4),
+    ]
+    for name_t, y_t, col_t, ls_t, lw_t, orc_t, z_t in pc_targets:
+        ym = np.array([cv_cc_logreg(Z_f[:, :k], y_t) for k in ks_f], float)
+        fm = float(cv_cc_logreg(Z_f, y_t))
+        axF.plot(ks_f, ym, color=col_t, lw=lw_t, ls=ls_t, zorder=z_t)
+        axF.plot([ks_f[-1], x_full_f], [ym[-1], fm], color=col_t, ls=":", lw=1.1, alpha=0.65, zorder=3)
+        axF.scatter([x_full_f], [fm], marker="*", s=120, color=col_t, edgecolors="white", linewidths=0.4, zorder=7)
+        if orc_t is not None:
+            axF.axhline(orc_t, color=col_t, ls=":", lw=1.4, alpha=0.9, zorder=2)
+
+    axF.axvline(x_brk_f, color="#DDDDDD", lw=4.0, zorder=1)
+    axF.text(x_brk_f, -0.02, "//", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#555555", clip_on=False)
+    axF.set_xticks([1, 5, 10, 15, 20, x_full_f])
+    axF.set_xticklabels(["1", "5", "10", "15", "20", str(H_f)], fontsize=9.6)
+    axF.set_xlim(1, 25.3); axF.set_ylim(0.0, 1.06); axF.grid(True, alpha=0.24)
+    axF.set_xlabel(f"top-k PCs  |  ★ = full ({H_f})", fontsize=10.4)
     axF.set_ylabel("linear decoding (chance-corr.)", fontsize=9.8)
-    axF.tick_params(labelsize=9.6)
-    axF.set_title("Linear decoding over training", fontsize=11.2, fontweight="bold", pad=34)
-
-    # Secondary right axis: free-generation word error
-    axF2 = axF.twinx()
-    axF2.spines["top"].set_visible(False)
-    axF2.spines["right"].set_color("#666666")
-    m_it = np.asarray(npz["metric_iterations"], float)
-    m_we = np.asarray(npz["metric_word_err"], float)
-    axF2.plot(m_it, m_we, color="#777777", ls="-.", lw=1.5, alpha=0.85, zorder=3)
-    axF2.set_ylim(-0.03, 1.05)
-    axF2.set_ylabel("word error", fontsize=10.0, color="#555555")
-    axF2.tick_params(axis="y", labelsize=9.0, colors="#555555")
+    axF.tick_params(axis="y", labelsize=9.6)
+    axF.set_title("Linear decoding from top-k PCs", fontsize=11.2, fontweight="bold", pad=34)
 
     axF.legend(handles=[
         Line2D([0], [0], color=COL_PREF_U, lw=2.3, ls="-", label="prefix"),
         Line2D([0], [0], color=COL_DFA_U, lw=2.3, ls="-", label="min. DFA"),
         Line2D([0], [0], color="#444444", lw=1.4, ls=":", label="DFA oracle"),
-        Line2D([0], [0], color="#777777", lw=1.5, ls="-.", label="word err"),
         Line2D([0], [0], color=K_COLS_U[0], lw=2.0, ls="--", label="0 back (cur)"),
         Line2D([0], [0], color=K_COLS_U[1], lw=2.0, ls="--", label="1 back"),
         Line2D([0], [0], color=K_COLS_U[2], lw=2.0, ls="--", label="2 back"),
-    ], loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=4, frameon=False,
-       fontsize=7.6, handlelength=1.4, columnspacing=0.7, borderaxespad=0.15)
+    ], loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=3, frameon=False,
+       fontsize=7.8, handlelength=1.5, columnspacing=0.9, borderaxespad=0.15)
     axF.text(-0.18, 1.18, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
 
     from fig_overlap_check import report_overlaps

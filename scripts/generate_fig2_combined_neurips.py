@@ -263,29 +263,41 @@ def main() -> None:
     sh_val = float(np.mean([D_t[iu_t[(p := rng_sh.permutation(dfa_arr))[iu_t] == p[ju_t]],
                                 ju_t[p[iu_t] == p[ju_t]]].mean() for _ in range(30)]))
 
+    # DFA-only oracle: replace each h_t with its minimal-DFA state centroid
+    hs_orc = np.empty_like(hs_t)
+    for s_id in np.unique(dfa_arr):
+        m_s = (dfa_arr == s_id)
+        hs_orc[m_s] = hs_t[m_s].mean(axis=0)
+    D_orc = np.sqrt(np.mean((hs_orc[:, None, :] - hs_orc[None, :, :]) ** 2, axis=2))
+
     COL_DFA_U = "#111111"
     COL_PREF_U = "#7B3294"
-    K_COLS_U = {0: "#A6D96A", 1: "#66BD63", 2: "#238443", 3: "#2B8CBE", 4: "#084081"}
+    K_COLS_U = {0: "#A6D96A", 1: "#238443", 2: "#2B8CBE"}
 
     bars = [
-        ("prefix\n(exact)", COL_PREF_U, same_p, ~same_p),
-        ("min.\nDFA", COL_DFA_U, same_d & (~same_p), ~same_d),
+        ("prefix\n(exact)", "prefix", COL_PREF_U, same_p, ~same_p),
+        ("min.\nDFA", "dfa", COL_DFA_U, same_d & (~same_p), ~same_d),
     ]
-    for k in range(5):
+    for k in (0, 1, 2):
         ck = ch_full[4 - k : 604 - k]
         sm_k = ck[iu_t] == ck[ju_t]
-        bars.append((f"{k} back" if k > 0 else "0 back\n(cur)", K_COLS_U[k], sm_k, ~sm_k))
+        bars.append((f"{k} back" if k > 0 else "0 back\n(cur)", f"k{k}", K_COLS_U[k], sm_k, ~sm_k))
 
+    orc_diff = {}
     bw = 0.34
-    for i, (_, col, w_mask, b_mask) in enumerate(bars):
+    for i, (_, key_b, col, w_mask, b_mask) in enumerate(bars):
         w_val = float(D_t[iu_t[w_mask], ju_t[w_mask]].mean())
         b_val = float(D_t[iu_t[b_mask], ju_t[b_mask]].mean())
+        ow_val = float(D_orc[iu_t[w_mask], ju_t[w_mask]].mean())
+        ob_val = float(D_orc[iu_t[b_mask], ju_t[b_mask]].mean())
+        orc_diff[key_b] = ob_val - ow_val
         axE.bar(i - bw / 2, w_val, width=bw, color=col, alpha=0.95, edgecolor="#222222", lw=0.5, zorder=3)
         axE.bar(i + bw / 2, b_val, width=bw, color=col, alpha=0.35, edgecolor=col, lw=0.6, zorder=3)
-        axE.text(i - bw / 2, w_val + 0.015, f"{w_val:.2f}", ha="center", va="bottom", fontsize=7.6,
+        axE.plot([i - bw, i], [ow_val, ow_val], color="#111111", ls=":", lw=1.6, zorder=5)
+        axE.text(i - bw / 2, max(w_val, ow_val) + 0.018, f"{w_val:.2f}", ha="center", va="bottom", fontsize=8.4,
                  fontweight="bold", color=col if col != "#A6D96A" else "#4D7A22")
     axE.axhline(sh_val, color="#666666", ls="--", lw=1.1, alpha=0.85, zorder=4)
-    axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=8.4)
+    axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=9.0)
     axE.set_ylabel(r"per-unit RMS distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$", fontsize=9.6)
     axE.tick_params(axis="y", labelsize=9.6)
     axE.set_ylim(0.0, 0.96); axE.grid(True, axis="y", alpha=0.22)
@@ -293,26 +305,29 @@ def main() -> None:
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.95, edgecolor="#222222", label="within"),
         Patch(facecolor="#444444", alpha=0.35, edgecolor="#444444", label="between"),
+        Line2D([0], [0], color="#111111", lw=1.6, ls=":", label="DFA oracle"),
         Line2D([0], [0], color="#666666", lw=1.2, ls="--", label=f"shuffle ({sh_val:.2f})"),
-    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4, ncol=3, columnspacing=0.7)
+    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0, ncol=2, columnspacing=0.8)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
-    # ---- Panel F (Row 2, Col 1): Between - within distance over training ----
+    # ---- Panel F (Row 2, Col 1): Linear decoding over training (same cv_cc_logreg probe as Figs. 4-5) ----
     import json
     axF = fig.add_subplot(outer[2, 1])
-    traj = json.loads((REPO / "experiments" / "seven_word_c3_demo_ns" / "dist_traj_seed1.json").read_text(encoding="utf-8"))
+    traj = json.loads((REPO / "experiments" / "seven_word_c3_demo_ns" / "dec_traj_seed1.json").read_text(encoding="utf-8"))
     it_t = np.asarray(traj["iters"], float)
+    orcs_f = traj["oracles"]
 
-    for k in range(5):
-        axF.plot(it_t, traj[f"k{k}_diff"], color=K_COLS_U[k], lw=1.8, ls="-", zorder=4)
-    axF.plot(it_t, traj["prefix_diff"], color=COL_PREF_U, lw=2.5, ls="-.", zorder=6)
-    axF.plot(it_t, traj["dfa_diff"], color=COL_DFA_U, lw=2.5, ls="-.", zorder=6)
-    axF.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.8)
-    axF.set_xlim(0, it_t[-1]); axF.set_ylim(-0.02, 0.74); axF.grid(True, alpha=0.24)
+    for k in (0, 1, 2):
+        axF.plot(it_t, traj[f"k{k}"], color=K_COLS_U[k], lw=2.0, ls="-", zorder=4)
+        axF.axhline(orcs_f[f"k{k}"], color=K_COLS_U[k], ls=":", lw=1.4, alpha=0.9, zorder=3)
+    axF.plot(it_t, traj["prefix"], color=COL_PREF_U, lw=2.5, ls="-.", zorder=6)
+    axF.axhline(orcs_f["prefix"], color=COL_PREF_U, ls=":", lw=1.4, alpha=0.9, zorder=3)
+    axF.plot(it_t, traj["dfa"], color=COL_DFA_U, lw=2.5, ls="-.", zorder=6)
+    axF.set_xlim(0, it_t[-1]); axF.set_ylim(-0.02, 1.05); axF.grid(True, alpha=0.24)
     axF.set_xlabel("training iteration", fontsize=10.8)
-    axF.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)", fontsize=9.6)
+    axF.set_ylabel("linear decoding (chance-corr.)", fontsize=9.8)
     axF.tick_params(labelsize=9.6)
-    axF.set_title("Between − within distance over training", fontsize=11.2, fontweight="bold", pad=34)
+    axF.set_title("Linear decoding over training", fontsize=11.2, fontweight="bold", pad=34)
 
     # Secondary right axis: free-generation word error
     axF2 = axF.twinx()
@@ -328,14 +343,13 @@ def main() -> None:
     axF.legend(handles=[
         Line2D([0], [0], color=COL_PREF_U, lw=2.2, ls="-.", label="prefix"),
         Line2D([0], [0], color=COL_DFA_U, lw=2.2, ls="-.", label="min. DFA"),
+        Line2D([0], [0], color="#444444", lw=1.4, ls=":", label="DFA oracle"),
         Line2D([0], [0], color="#666666", lw=1.5, ls="--", label="word err"),
-        Line2D([0], [0], color=K_COLS_U[0], lw=1.8, label="0 back"),
-        Line2D([0], [0], color=K_COLS_U[1], lw=1.8, label="1 back"),
-        Line2D([0], [0], color=K_COLS_U[2], lw=1.8, label="2 back"),
-        Line2D([0], [0], color=K_COLS_U[3], lw=1.8, label="3 back"),
-        Line2D([0], [0], color=K_COLS_U[4], lw=1.8, label="4 back"),
+        Line2D([0], [0], color=K_COLS_U[0], lw=2.0, label="0 back (cur)"),
+        Line2D([0], [0], color=K_COLS_U[1], lw=2.0, label="1 back"),
+        Line2D([0], [0], color=K_COLS_U[2], lw=2.0, label="2 back"),
     ], loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=4, frameon=False,
-       fontsize=7.6, handlelength=1.4, columnspacing=0.75, borderaxespad=0.15)
+       fontsize=7.6, handlelength=1.4, columnspacing=0.7, borderaxespad=0.15)
     axF.text(-0.18, 1.18, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
 
     from fig_overlap_check import report_overlaps

@@ -401,32 +401,22 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ylw = r"per-unit RMS distance  $\|\mathbf{h}_i - \mathbf{h}_j\|_2 / \sqrt{H}$"
     ylp = "directions used by state centroids" + chr(10) + "(PR / min(K−1, H))"
 
-    # Fig 3D & 3E: line plots per H (matching A-C) + square DFA x H heatmap insets on shared [0, 1.35] scale
-    g_dw = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("within") or [np.nan])[-1])
-    g_db = make_grid(d, lambda r: (rd.get(r["_key"], {}).get("between") or [np.nan])[-1])
+    # Fig 3D: between - within DFA distance (matching Fig 4F) + DFA x H inset; Fig 3E: centroid directions (matching Fig 4E)
+    diff_f = db - dw
+    g_diff = make_grid(d, lambda r: (
+        (rd.get(r["_key"], {}).get("between") or [np.nan])[-1] -
+        (rd.get(r["_key"], {}).get("within") or [np.nan])[-1]
+    ))
 
-    ax = a4[0]; h_curves(ax, A, dw, fig=fig, cbar=False)
-    ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
-    ax.set_title("Distance: same DFA (distinct prefixes)", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
-    heat_inset(fig, ax, d, g_dw, "magma", [0.11, 0.62, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
+    ax = a4[0]; h_curves(ax, A, diff_f, fig=fig, cbar=False)
+    ax.axhline(0.0, color="#666666", ls=":", lw=1.0, alpha=0.8)
+    ax.set_ylim(-0.08, 1.42); ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
+    ax.set_title("Between − within DFA distance", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.2)
+    heat_inset(fig, ax, d, g_diff, "magma", [0.62, 0.67, 0.27, 0.27], lo=0.0, hi=1.1, fmt="{:.1f}")
 
-    ax = a4[2]
-    hs_all = sorted(set(A["H"].astype(int)))
-    ds_all_e = sorted(set(A["dfa"].astype(int)))
-    for dv in ds_all_e:
-        xs_e, ys_e = [], []
-        for h_val in hs_all:
-            m_ = A["solved"] & (A["dfa"] == dv) & (A["H"] == h_val) & np.isfinite(db)
-            if m_.any():
-                xs_e.append(dv / h_val); ys_e.append(float(np.median(db[m_])))
-        if len(xs_e) >= 2:
-            ord_e = np.argsort(xs_e)
-            ax.plot(np.array(xs_e)[ord_e], np.array(ys_e)[ord_e], "-", color=dfa_col(dv), lw=1.2, alpha=0.8)
-    x_eb, m_eb, se_eb = binned(A["ratio"][A["solved"]], db[A["solved"]], EDGES)
-    ax.errorbar(x_eb, m_eb, se_eb, fmt="-o", color="#111111", ms=4.2, lw=2.2, capsize=2, zorder=5)
-    ratio_axis(ax); ax.set_ylim(0, 1.35); ax.set_ylabel(ylw)
-    ax.set_title("Distance: different DFA states", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
-    heat_inset(fig, ax, d, g_db, "magma", [0.58, 0.10, 0.28, 0.28], lo=0.0, hi=1.3, fmt="{:.1f}")
+    ax = a4[2]; h_curves(ax, A, pn, fig=fig, cbar=False)
+    ax.set_ylim(0.0, 1.0); ax.set_ylabel(ylp)
+    ax.set_title("Directions used by DFA centroids", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
 
     # Fig 4F: between - within DFA distance over training (viridis by DFA size)
     get_diff = lambda r: [b - w if (w is not None and b is not None) else np.nan

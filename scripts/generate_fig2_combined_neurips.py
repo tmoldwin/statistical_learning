@@ -287,28 +287,34 @@ def main() -> None:
     ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=9.0, ncol=3, columnspacing=0.8)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
-    # ---- Panel F (Row 2, Col 1): Linear decoding ----
+    # ---- Panel F (Row 2, Col 1): Linear decoding (same cv_cc_logreg probe as Figs. 4-5) ----
+    sys.path.insert(0, str(REPO / "scripts" / "h_sweep"))
+    from probe_utils import cv_cc_logreg
     axF = fig.add_subplot(outer[2, 1])
-    dec1 = summary["1"]["decoding"]
     _lab = sample_labels(list(g23.g3.WORDS), n_steps=2000, burn=200, seed=42, dfa_obj=dfa)
     _lab = {f: v[:600] for f, v in _lab.items()}
     dfa_oracle_for_prefix = empirical_oracle_cc(_lab["dfa"], _lab["prefix"])
 
+    Xc_f = hs_all - hs_all.mean(0, keepdims=True)
+    _, _, Vt_f = np.linalg.svd(Xc_f, full_matrices=False)
+    Z_f = Xc_f @ Vt_f.T
+    H_f = hs_all.shape[1]
+    rng_u = np.random.default_rng(7)
     ks = np.arange(1, 21)
     x_full = 23.8
     axF.axhline(dfa_oracle_for_prefix, color=COL_TRIE, ls=":", lw=1.4, alpha=0.85, zorder=2)
 
     for f, col_c in (("dfa", COL_DFA), ("prefix", COL_TRIE)):
-        fd = dec1[f]
-        ch = float(fd["null_chance"])
-        ym_pc = (np.asarray(fd["by_k"], float)[:20] - ch) / (1.0 - ch)
-        fm_pc = (float(fd["full_hidden"]) - ch) / (1.0 - ch)
+        _, yf = np.unique(np.array(lbl_all[f]), return_inverse=True)
+        ym_pc = np.array([cv_cc_logreg(Z_f[:, :k], yf) for k in ks], float)
+        fm_pc = float(cv_cc_logreg(Z_f, yf))
         axF.plot(ks, ym_pc, color=col_c, lw=2.5, ls="-", zorder=5)
         axF.plot([20, x_full], [ym_pc[-1], fm_pc], color=col_c, ls=":", lw=1.1, alpha=0.65, zorder=3)
         axF.scatter([x_full], [fm_pc], marker="*", s=130, color=col_c, edgecolors="white", linewidths=0.4, zorder=6)
 
-        ym_u = (np.asarray(fd["by_k_neurons"], float)[:20] - ch) / (1.0 - ch)
-        ys_u = np.asarray(fd["by_k_neurons_std"], float)[:20] / (1.0 - ch)
+        u_draws = np.array([[cv_cc_logreg(hs_all[:, rng_u.choice(H_f, size=k, replace=False)], yf)
+                             for _ in range(5)] for k in ks], float)
+        ym_u, ys_u = u_draws.mean(1), u_draws.std(1)
         axF.fill_between(ks, np.clip(ym_u - ys_u, 0, 1.02), np.clip(ym_u + ys_u, 0, 1.02), color=col_c, alpha=0.14, zorder=2)
         axF.plot(ks, ym_u, color=col_c, lw=2.0, ls="--", alpha=0.88, zorder=4)
 

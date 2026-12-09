@@ -287,53 +287,39 @@ def main() -> None:
     ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=9.0, ncol=3, columnspacing=0.8)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
-    # ---- Panel F (Row 2, Col 1): Linear decoding (same cv_cc_logreg probe as Figs. 4-5) ----
-    sys.path.insert(0, str(REPO / "scripts" / "h_sweep"))
-    from probe_utils import cv_cc_logreg
+    # ---- Panel F (Row 2, Col 1): Between - within distance over training ----
+    import json
     axF = fig.add_subplot(outer[2, 1])
-    _lab = sample_labels(list(g23.g3.WORDS), n_steps=2000, burn=200, seed=42, dfa_obj=dfa)
-    _lab = {f: v[:600] for f, v in _lab.items()}
-    dfa_oracle_for_prefix = empirical_oracle_cc(_lab["dfa"], _lab["prefix"])
+    traj = json.loads((REPO / "experiments" / "seven_word_c3_demo_ns" / "dist_traj_seed1.json").read_text(encoding="utf-8"))
+    it_t = np.asarray(traj["iters"], float)
+    p_diff = np.asarray(traj["prefix_diff"], float)
+    d_diff = np.asarray(traj["dfa_diff"], float)
 
-    Xc_f = hs_all - hs_all.mean(0, keepdims=True)
-    _, _, Vt_f = np.linalg.svd(Xc_f, full_matrices=False)
-    Z_f = Xc_f @ Vt_f.T
-    H_f = hs_all.shape[1]
-    rng_u = np.random.default_rng(7)
-    ks = np.arange(1, 21)
-    x_full = 23.8
-    axF.axhline(dfa_oracle_for_prefix, color=COL_TRIE, ls=":", lw=1.4, alpha=0.85, zorder=2)
+    axF.plot(it_t, p_diff, color=COL_TRIE, lw=2.4, label="prefix (trie)", zorder=5)
+    axF.plot(it_t, d_diff, color=COL_DFA, lw=2.4, label="minimal DFA", zorder=5)
+    axF.axhline(0.0, color="#666666", ls=":", lw=0.9, alpha=0.8)
+    axF.set_xlim(0, it_t[-1]); axF.set_ylim(-0.02, 0.74); axF.grid(True, alpha=0.24)
+    axF.set_xlabel("training iteration", fontsize=10.8)
+    axF.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)", fontsize=9.8)
+    axF.tick_params(labelsize=9.8)
+    axF.set_title("Between − within distance over training", fontsize=11.2, fontweight="bold", pad=7)
 
-    for f, col_c in (("dfa", COL_DFA), ("prefix", COL_TRIE)):
-        _, yf = np.unique(np.array(lbl_all[f]), return_inverse=True)
-        ym_pc = np.array([cv_cc_logreg(Z_f[:, :k], yf) for k in ks], float)
-        fm_pc = float(cv_cc_logreg(Z_f, yf))
-        axF.plot(ks, ym_pc, color=col_c, lw=2.5, ls="-", zorder=5)
-        axF.plot([20, x_full], [ym_pc[-1], fm_pc], color=col_c, ls=":", lw=1.1, alpha=0.65, zorder=3)
-        axF.scatter([x_full], [fm_pc], marker="*", s=130, color=col_c, edgecolors="white", linewidths=0.4, zorder=6)
+    # Secondary right axis: free-generation word error
+    axF2 = axF.twinx()
+    axF2.spines["top"].set_visible(False)
+    axF2.spines["right"].set_color("#666666")
+    m_it = np.asarray(npz["metric_iterations"], float)
+    m_we = np.asarray(npz["metric_word_err"], float)
+    axF2.plot(m_it, m_we, color="#666666", ls="--", lw=1.7, alpha=0.85, zorder=3)
+    axF2.set_ylim(-0.03, 1.05)
+    axF2.set_ylabel("word error", fontsize=10.2, color="#555555")
+    axF2.tick_params(axis="y", labelsize=9.2, colors="#555555")
 
-        u_draws = np.array([[cv_cc_logreg(hs_all[:, rng_u.choice(H_f, size=k, replace=False)], yf)
-                             for _ in range(5)] for k in ks], float)
-        ym_u, ys_u = u_draws.mean(1), u_draws.std(1)
-        axF.fill_between(ks, np.clip(ym_u - ys_u, 0, 1.02), np.clip(ym_u + ys_u, 0, 1.02), color=col_c, alpha=0.14, zorder=2)
-        axF.plot(ks, ym_u, color=col_c, lw=2.0, ls="--", alpha=0.88, zorder=4)
-
-    axF.axvline(21.9, color="#DDDDDD", lw=4.0, zorder=1)
-    axF.text(21.9, -0.02, "//", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#555555", clip_on=False)
-    axF.set_xticks([1, 5, 10, 15, 20, x_full])
-    axF.set_xticklabels(["1", "5", "10", "15", "20", "50"], fontsize=9.8)
-    axF.tick_params(axis="y", labelsize=9.8)
-    axF.set_xlim(1, 25.3); axF.set_ylim(0.0, 1.06); axF.grid(True, alpha=0.24)
-    axF.set_xlabel("# PCs or random units  |  ★ = full (50)", fontsize=10.8)
-    axF.set_ylabel("decoding (chance-corr.)", fontsize=10.8)
-    axF.set_title("Linear decoding: top-k PCs vs. random units", fontsize=11.2, fontweight="bold", pad=7)
     axF.legend(handles=[
-        Line2D([0], [0], color=COL_DFA, lw=2.5, label="minimal DFA"),
-        Line2D([0], [0], color=COL_TRIE, lw=2.5, label="prefix (trie)"),
-        Line2D([0], [0], color="#444444", lw=2.2, ls="-", label="top-k PCs"),
-        Line2D([0], [0], color="#444444", lw=1.9, ls="--", label="random k units"),
-        Line2D([0], [0], color=COL_TRIE, lw=1.4, ls=":", label=f"DFA oracle ({dfa_oracle_for_prefix:.2f})"),
-    ], loc="lower right", ncol=2, frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4, columnspacing=0.9)
+        Line2D([0], [0], color=COL_TRIE, lw=2.4, label="prefix (trie)"),
+        Line2D([0], [0], color=COL_DFA, lw=2.4, label="minimal DFA"),
+        Line2D([0], [0], color="#666666", lw=1.7, ls="--", label="word error"),
+    ], loc="center right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.8)
     axF.text(-0.18, 1.07, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
 
     from fig_overlap_check import report_overlaps

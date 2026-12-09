@@ -247,11 +247,11 @@ def main() -> None:
                handlelength=1.2, columnspacing=0.8, borderpad=0.35)
     axD.text(-0.18, 1.07, "D", transform=axD.transAxes, fontsize=16, fontweight="bold")
 
-    # ---- Panel E (Row 2, Col 0): Single-timestep cosine alignment ----
+    # ---- Panel E (Row 2, Col 0): Single-timestep per-unit RMS Euclidean distance ----
     axE = fig.add_subplot(outer[2, 0])
     hs_t = hs_all[:600]
-    u_t = hs_t / (np.linalg.norm(hs_t, axis=1, keepdims=True) + 1e-12)
-    C_t = u_t @ u_t.T
+    diff_t = hs_t[:, None, :] - hs_t[None, :, :]
+    D_t = np.sqrt(np.mean(diff_t ** 2, axis=2))
     iu_t, ju_t = np.triu_indices(len(hs_t), k=1)
     pref_arr = np.array(lbl_all["prefix"][:600])
     dfa_arr = np.array(lbl_all["dfa"][:600])
@@ -265,30 +265,26 @@ def main() -> None:
     ]
     bw = 0.24
     for i, (_, col, w_mask, b_mask, arr) in enumerate(bars):
-        w_val = float(C_t[iu_t[w_mask], ju_t[w_mask]].mean())
-        b_val = float(C_t[iu_t[b_mask], ju_t[b_mask]].mean())
-        sh_vals = [float(C_t[iu_t[(p := rng_sh.permutation(arr))[iu_t] == p[ju_t]],
+        w_val = float(D_t[iu_t[w_mask], ju_t[w_mask]].mean())
+        b_val = float(D_t[iu_t[b_mask], ju_t[b_mask]].mean())
+        sh_vals = [float(D_t[iu_t[(p := rng_sh.permutation(arr))[iu_t] == p[ju_t]],
                              ju_t[p[iu_t] == p[ju_t]]].mean()) for _ in range(30)]
         s_val = float(np.mean(sh_vals))
         axE.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor=col, lw=0.6, zorder=3)
         axE.bar(i, b_val, width=bw, color=col, alpha=0.42, edgecolor=col, lw=0.6, zorder=3)
         axE.bar(i + bw, s_val, width=bw, color=col, alpha=0.18, edgecolor=col, lw=0.7, hatch="//", zorder=3)
-        axE.text(i - bw, w_val + 0.025, f"{w_val:.2f}", ha="center", va="bottom", fontsize=9.8, fontweight="bold", color=col)
-        if b_val >= 0:
-            axE.text(i, b_val + 0.025, f"{b_val:.2f}", ha="center", va="bottom", fontsize=9.4, color="#444444")
-        else:
-            axE.text(i, b_val - 0.025, f"{b_val:.2f}", ha="center", va="top", fontsize=9.4, color="#444444")
-    axE.axhline(0.0, color="#666666", lw=0.8)
+        axE.text(i - bw, w_val + 0.02, f"{w_val:.2f}", ha="center", va="bottom", fontsize=9.8, fontweight="bold", color=col)
+        axE.text(i, b_val + 0.02, f"{b_val:.2f}", ha="center", va="bottom", fontsize=9.4, color="#444444")
     axE.set_xticks([0, 1]); axE.set_xticklabels([b[0] for b in bars], fontsize=10.4)
-    axE.set_ylabel("Cosine similarity", fontsize=10.8)
+    axE.set_ylabel(r"per-unit RMS distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$", fontsize=9.8)
     axE.tick_params(axis="y", labelsize=9.8)
-    axE.set_ylim(-0.32, 1.14); axE.grid(True, axis="y", alpha=0.22)
-    axE.set_title("Single-timestep population alignment", fontsize=11.2, fontweight="bold", pad=7)
+    axE.set_ylim(0.0, 0.98); axE.grid(True, axis="y", alpha=0.22)
+    axE.set_title("Single-timestep population distance", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.95, edgecolor="#444444", label="within"),
         Patch(facecolor="#444444", alpha=0.42, edgecolor="#444444", label="between"),
         Patch(facecolor="#444444", alpha=0.18, edgecolor="#444444", hatch="//", label="shuffle"),
-    ], loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=9.2)
+    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=9.0, ncol=3, columnspacing=0.8)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
     # ---- Panel F (Row 2, Col 1): Linear decoding ----

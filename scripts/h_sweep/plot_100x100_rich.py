@@ -568,25 +568,37 @@ def fig5(d, dfa_row=48, h_tight=16, h_ample=100):
         ("k1_out", "#CB181D", "^", "prev 1-back"),
         ("k2_out", "#FB6A4A", "^", "prev 2-back"),
     ]
-    for ax_p, H_key, ttl_p, lb_p in [
-        (G_[2, 0], "16",  "Top-k PCs: tight (H = 16, DFA = 48)",  "G"),
-        (G_[2, 1], "100", "Top-k PCs: ample (H = 100, DFA = 48)", "H"),
+    for ax_p, H_key, ttl_p, lb_p, k_cut, x_brk, x_full, xticks_k in [
+        (G_[2, 0], "16",  "Top-k PCs: tight (H = 16, DFA = 48)",  "G", 14, 15.3, 16.6, [1, 4, 8, 12, 14]),
+        (G_[2, 1], "100", "Top-k PCs: ample (H = 100, DFA = 48)", "H", 36, 39.2, 42.5, [1, 8, 16, 24, 36]),
     ]:
         entry = hp_data.get(H_key)
         if entry:
             ks_arr = np.array(entry["ks"], float)
+            m_pre = ks_arr <= k_cut
+            i_full = int(np.argmax(ks_arr))
             rlist = entry["runs"]
             orcs_p = entry["oracles"]
             for name, col, mk, lbl in pc_series:
                 Y = np.array([r[name] for r in rlist], float)
                 m_p, se_p = np.nanmean(Y, 0), np.nanstd(Y, 0) / np.sqrt(len(rlist))
-                ax_p.plot(ks_arr, m_p, f"-{mk}", color=col, lw=2.0, ms=4.5, label=lbl)
-                ax_p.fill_between(ks_arr, m_p - se_p, m_p + se_p, color=col, alpha=0.14, lw=0)
+                ax_p.plot(ks_arr[m_pre], m_p[m_pre], f"-{mk}", color=col, lw=2.0, ms=4.3, label=lbl, zorder=4)
+                ax_p.fill_between(ks_arr[m_pre], m_p[m_pre] - se_p[m_pre], m_p[m_pre] + se_p[m_pre],
+                                  color=col, alpha=0.14, lw=0, zorder=2)
+                ax_p.plot([ks_arr[m_pre][-1], x_full], [m_p[m_pre][-1], m_p[i_full]],
+                          color=col, ls=":", lw=1.1, alpha=0.65, zorder=3)
+                ax_p.scatter([x_full], [m_p[i_full]], marker="*", s=115, color=col,
+                             edgecolors="white", linewidths=0.4, zorder=6)
                 if name in orcs_p:
                     ax_p.axhline(orcs_p[name], color=col, ls=":", lw=1.2, alpha=0.8)
-            ax_p.set_xlim(0.5, float(H_key) + (0.8 if H_key == "16" else 3))
+            ax_p.axvline(x_brk, color="#DDDDDD", lw=3.8, zorder=1)
+            ax_p.text(x_brk, -0.02, "//", ha="center", va="center", fontsize=9.0,
+                      fontweight="bold", color="#555555", clip_on=False)
+            ax_p.set_xticks(xticks_k + [x_full])
+            ax_p.set_xticklabels([str(v) for v in xticks_k] + [H_key])
+            ax_p.set_xlim(0.5, x_full + (1.1 if H_key == "16" else 2.6))
         ax_p.set_ylim(-0.02, 1.05); ax_p.grid(True, alpha=0.22)
-        ax_p.set_xlabel("top-k PCs"); ax_p.set_ylabel("linear decoding (chance-corr.)")
+        ax_p.set_xlabel(f"top-k PCs  |  ★ = full ({H_key})"); ax_p.set_ylabel("linear decoding (chance-corr.)")
         ax_p.set_title(ttl_p, fontsize=10.6, fontweight="bold", pad=28)
         label(ax_p, lb_p, x=-0.2)
     h_pc = [Line2D([0], [0], color=col, lw=2.0, marker=mk, ms=4.8, label=lbl) for _, col, mk, lbl in pc_series]

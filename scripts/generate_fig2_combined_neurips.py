@@ -272,112 +272,133 @@ def main() -> None:
 
     COL_DFA_U = "#111111"
     COL_PREF_U = "#7B3294"
-    K_COLS_U = {0: "#A6D96A", 1: "#238443", 2: "#2B8CBE"}
+    K_COLS_U = {0: "#A6D96A", 1: "#66BD63", 2: "#238443", 3: "#2B8CBE", 4: "#084081"}
 
     bars = [
-        ("prefix\n(exact)", "prefix", COL_PREF_U, same_p, ~same_p),
         ("min.\nDFA", "dfa", COL_DFA_U, same_d & (~same_p), ~same_d),
+        ("prefix\n(exact)", "prefix", COL_PREF_U, same_p, ~same_p),
     ]
-    for k in (0, 1, 2):
+    for k in range(5):
         ck = ch_full[4 - k : 604 - k]
         sm_k = ck[iu_t] == ck[ju_t]
         bars.append((f"{k} back" if k > 0 else "0 back\n(cur)", f"k{k}", K_COLS_U[k], sm_k, ~sm_k))
 
-    orc_diff = {}
-    bw = 0.25
+    from scipy.stats import ttest_rel
+
+    def class_wb_means(labels_arr, exclude_same_pref=False):
+        ws, bs = [], []
+        for c_val in np.unique(labels_arr):
+            idx = np.where(labels_arr == c_val)[0]
+            if len(idx) < 2:
+                continue
+            ii_l, jj_l = np.triu_indices(len(idx), k=1)
+            ii, jj = idx[ii_l], idx[jj_l]
+            if exclude_same_pref:
+                keep = pref_arr[ii] != pref_arr[jj]
+                if not keep.any():
+                    continue
+                ii, jj = ii[keep], jj[keep]
+            ws.append(float(D_t[ii, jj].mean()))
+            other = np.where(labels_arr != c_val)[0]
+            bs.append(float(D_t[np.ix_(idx, other)].mean()))
+        return np.array(ws), np.array(bs)
+
+    bar_labels_arr = {
+        "dfa": (dfa_arr, True),
+        "prefix": (pref_arr, False),
+        **{f"k{k}": (ch_full[4 - k : 604 - k], False) for k in range(5)},
+    }
+
+    bw = 0.34
     for i, (_, key_b, col, w_mask, b_mask) in enumerate(bars):
-        w_val = float(D_t[iu_t[w_mask], ju_t[w_mask]].mean())
+        w_ii, w_jj = iu_t[w_mask], ju_t[w_mask]
+        w_val = float(D_t[w_ii, w_jj].mean())
         b_val = float(D_t[iu_t[b_mask], ju_t[b_mask]].mean())
-        ow_val = float(D_orc[iu_t[w_mask], ju_t[w_mask]].mean())
-        ob_val = float(D_orc[iu_t[b_mask], ju_t[b_mask]].mean())
-        orc_diff[key_b] = ob_val - ow_val
-        axE.bar(i - bw, w_val, width=bw, color=col, alpha=0.95, edgecolor="#222222", lw=0.5, zorder=3)
-        axE.bar(i, b_val, width=bw, color=col, alpha=0.40, edgecolor=col, lw=0.6, zorder=3)
-        axE.bar(i + bw, sh_val, width=bw, color=col, alpha=0.18, edgecolor=col, lw=0.7, hatch="//", zorder=3)
-        axE.plot([i - 1.5 * bw, i - 0.5 * bw], [ow_val, ow_val], color="#111111", ls=":", lw=1.6, zorder=5)
-        axE.text(i - bw, max(w_val, ow_val) + 0.018, f"{w_val:.2f}", ha="center", va="bottom", fontsize=8.0,
-                 fontweight="bold", color=col if col != "#A6D96A" else "#4D7A22")
-    axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=9.0)
+        axE.bar(i - bw / 2, w_val, width=bw, color=col, alpha=0.90, edgecolor="#222222", lw=0.6, zorder=3)
+        axE.bar(i + bw / 2, b_val, width=bw, color=col, alpha=0.35, edgecolor=col, lw=0.6, zorder=3)
+        w_cls, b_cls = class_wb_means(*bar_labels_arr[key_b])
+        pval_wb = float(ttest_rel(w_cls, b_cls, alternative="less").pvalue)
+        stars_wb = "***" if pval_wb < 1e-3 else ("**" if pval_wb < 1e-2 else ("*" if pval_wb < 5e-2 else ""))
+        if stars_wb:
+            axE.text(i + bw / 2, b_val + 0.014, stars_wb, ha="center", va="bottom", fontsize=8.0,
+                     fontweight="bold", color="#555555")
+    axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=8.2)
     axE.set_ylabel(r"per-unit RMS distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$", fontsize=9.6)
     axE.tick_params(axis="y", labelsize=9.6)
-    axE.set_ylim(0.0, 0.96); axE.grid(True, axis="y", alpha=0.22)
+    axE.set_ylim(0.0, 1.02); axE.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8]); axE.grid(True, axis="y", alpha=0.22)
     axE.set_title("Single-timestep population distance", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
-        Patch(facecolor="#444444", alpha=0.95, edgecolor="#222222", label="within"),
-        Patch(facecolor="#444444", alpha=0.40, edgecolor="#444444", label="between"),
-        Patch(facecolor="#444444", alpha=0.18, edgecolor="#444444", hatch="//", label="shuffle"),
-        Line2D([0], [0], color="#111111", lw=1.6, ls=":", label="DFA oracle"),
-    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.0, ncol=4, columnspacing=0.65, handlelength=1.2)
+        Patch(facecolor="#444444", alpha=0.90, edgecolor="#222222", label="within"),
+        Patch(facecolor="#444444", alpha=0.35, edgecolor="#444444", label="between"),
+    ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4, ncol=2, columnspacing=0.9, handlelength=1.3)
     axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
 
-    # ---- Panel F (Row 2, Col 1): Linear decoding vs top-k PCs (same cv_cc_logreg probe as Figs. 4-5) ----
-    sys.path.insert(0, str(REPO / "scripts" / "h_sweep"))
-    from probe_utils import cv_cc_logreg
+    # ---- Panel F (Row 2, Col 1): Full-state linear decoding bar chart (LDA) vs DFA oracle ----
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+    from sklearn.model_selection import StratifiedKFold
+    from scipy.stats import binomtest
     axF = fig.add_subplot(outer[2, 1])
+
+    def cv_cc_lda_stats(X_in: np.ndarray, y_in: np.ndarray) -> tuple[float, int, int, float]:
+        classes = np.unique(y_in)
+        hits = 0
+        for tr, te in StratifiedKFold(n_splits=3, shuffle=True, random_state=0).split(X_in, y_in):
+            clf = LinearDiscriminantAnalysis().fit(X_in[tr], y_in[tr])
+            hits += int((clf.predict(X_in[te]) == y_in[te]).sum())
+        ch = 1.0 / len(classes)
+        return float((hits / len(y_in) - ch) / (1.0 - ch)), hits, len(y_in), ch
 
     sl_f = slice(4, len(hs_all))
     X_f = hs_all[sl_f]
-    Xc_f = X_f - X_f.mean(0, keepdims=True)
-    _, _, Vt_f = np.linalg.svd(Xc_f, full_matrices=False)
-    Z_f = Xc_f @ Vt_f.T
-    H_f = X_f.shape[1]
-
     dfa_raw_f = list(lbl_all["dfa"][sl_f])
     pref_raw_f = list(lbl_all["prefix"][sl_f])
     ch_all_f = list(lbl_all["char"])
     n_f = len(dfa_raw_f)
-    k_raw_f = {k: ch_all_f[4 - k : 4 - k + n_f] for k in (0, 1, 2)}
+    k_raw_f = {k: ch_all_f[4 - k : 4 - k + n_f] for k in range(5)}
 
     _, y_dfa_f = np.unique(np.array(dfa_raw_f), return_inverse=True)
     _, y_pref_f = np.unique(np.array(pref_raw_f), return_inverse=True)
-    y_k_f = {k: np.unique(np.array(k_raw_f[k]), return_inverse=True)[1] for k in (0, 1, 2)}
+    y_k_f = {k: np.unique(np.array(k_raw_f[k]), return_inverse=True)[1] for k in range(5)}
 
     orcs_f = {
         "prefix": float(empirical_oracle_cc(dfa_raw_f, pref_raw_f)),
-        "k0": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[0])),
-        "k1": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[1])),
-        "k2": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[2])),
+        "dfa": 1.0,
+        **{f"k{k}": float(empirical_oracle_cc(dfa_raw_f, k_raw_f[k])) for k in range(5)},
     }
 
-    ks_f = np.array([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20], dtype=int)
-    x_brk_f, x_full_f = 21.9, 23.8
-
-    pc_targets = [
-        ("dfa",    y_dfa_f,  COL_DFA_U,  "-",  2.5, None,           6),
-        ("prefix", y_pref_f, COL_PREF_U, "-",  2.5, orcs_f["prefix"], 6),
-        ("k0",     y_k_f[0], K_COLS_U[0], "--", 2.0, orcs_f["k0"],   4),
-        ("k1",     y_k_f[1], K_COLS_U[1], "--", 2.0, orcs_f["k1"],   4),
-        ("k2",     y_k_f[2], K_COLS_U[2], "--", 2.0, orcs_f["k2"],   4),
+    bar_targets = [
+        ("min.\nDFA",       "dfa",    y_dfa_f,  COL_DFA_U),
+        ("prefix\n(exact)", "prefix", y_pref_f, COL_PREF_U),
+    ] + [
+        (f"{k} back" if k > 0 else "0 back\n(cur)", f"k{k}", y_k_f[k], K_COLS_U[k])
+        for k in range(5)
     ]
-    for name_t, y_t, col_t, ls_t, lw_t, orc_t, z_t in pc_targets:
-        ym = np.array([cv_cc_logreg(Z_f[:, :k], y_t) for k in ks_f], float)
-        fm = float(cv_cc_logreg(Z_f, y_t))
-        axF.plot(ks_f, ym, color=col_t, lw=lw_t, ls=ls_t, zorder=z_t)
-        axF.plot([ks_f[-1], x_full_f], [ym[-1], fm], color=col_t, ls=":", lw=1.1, alpha=0.65, zorder=3)
-        axF.scatter([x_full_f], [fm], marker="*", s=120, color=col_t, edgecolors="white", linewidths=0.4, zorder=7)
-        if orc_t is not None:
-            axF.axhline(orc_t, color=col_t, ls=":", lw=1.4, alpha=0.9, zorder=2)
 
-    axF.axvline(x_brk_f, color="#DDDDDD", lw=4.0, zorder=1)
-    axF.text(x_brk_f, -0.02, "//", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#555555", clip_on=False)
-    axF.set_xticks([1, 5, 10, 15, 20, x_full_f])
-    axF.set_xticklabels(["1", "5", "10", "15", "20", str(H_f)], fontsize=9.6)
-    axF.set_xlim(1, 25.3); axF.set_ylim(0.0, 1.06); axF.grid(True, alpha=0.24)
-    axF.set_xlabel(f"top-k PCs  |  ★ = full ({H_f})", fontsize=10.4)
+    bw_f = 0.56
+    for i, (_, key_t, y_t, col_t) in enumerate(bar_targets):
+        acc_t, hits_t, n_t, ch_t = cv_cc_lda_stats(X_f, y_t)
+        orc_t = orcs_f[key_t]
+        axF.bar(i, acc_t, width=bw_f, color=col_t, alpha=0.90, edgecolor="#222222", lw=0.6, zorder=3)
+        if key_t != "dfa":
+            lc_f = "#FFFFFF" if col_t in (COL_PREF_U, "#238443", "#2B8CBE", "#084081") else "#111111"
+            axF.plot([i - bw_f / 2, i + bw_f / 2], [orc_t, orc_t], color=lc_f, ls=":", lw=2.0, zorder=5)
+            p_raw_orc = min(1.0, max(0.0, ch_t + (1.0 - ch_t) * orc_t))
+            pval = float(binomtest(hits_t, n_t, p=p_raw_orc, alternative="greater").pvalue)
+            stars = "***" if pval < 1e-3 else ("**" if pval < 1e-2 else ("*" if pval < 5e-2 else ""))
+            if stars:
+                axF.text(i, acc_t + 0.015, stars, ha="center", va="bottom", fontsize=9.5,
+                         fontweight="bold", color="#222222")
+
+    axF.set_xticks(range(len(bar_targets))); axF.set_xticklabels([b[0] for b in bar_targets], fontsize=8.2)
     axF.set_ylabel("linear decoding (chance-corr.)", fontsize=9.8)
     axF.tick_params(axis="y", labelsize=9.6)
-    axF.set_title("Linear decoding from top-k PCs", fontsize=11.2, fontweight="bold", pad=34)
-
+    axF.set_ylim(0.0, 1.28); axF.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0]); axF.grid(True, axis="y", alpha=0.22)
+    axF.set_title("Linear decoding (full hidden state)", fontsize=11.2, fontweight="bold", pad=7)
     axF.legend(handles=[
-        Line2D([0], [0], color=COL_PREF_U, lw=2.3, ls="-", label="prefix"),
-        Line2D([0], [0], color=COL_DFA_U, lw=2.3, ls="-", label="min. DFA"),
-        Line2D([0], [0], color="#444444", lw=1.4, ls=":", label="DFA oracle"),
-        Line2D([0], [0], color=K_COLS_U[0], lw=2.0, ls="--", label="0 back (cur)"),
-        Line2D([0], [0], color=K_COLS_U[1], lw=2.0, ls="--", label="1 back"),
-        Line2D([0], [0], color=K_COLS_U[2], lw=2.0, ls="--", label="2 back"),
-    ], loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=3, frameon=False,
-       fontsize=7.8, handlelength=1.5, columnspacing=0.9, borderaxespad=0.15)
-    axF.text(-0.18, 1.18, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
+        Patch(facecolor="#444444", alpha=0.90, edgecolor="#222222", label="network (LDA)"),
+        Line2D([0], [0], color="#111111", lw=2.0, ls=":", label="DFA-only oracle"),
+    ], loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.2, ncol=2, columnspacing=0.8)
+    axF.text(-0.18, 1.07, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
 
     from fig_overlap_check import report_overlaps
     report_overlaps(fig, ignore=("//",))

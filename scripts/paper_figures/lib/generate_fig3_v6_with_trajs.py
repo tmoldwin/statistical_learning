@@ -20,9 +20,9 @@ from matplotlib.patches import Patch
 import numpy as np
 from sklearn.decomposition import PCA
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from trie_oracle import sample_labels, empirical_oracle_cc  # noqa: E402
 

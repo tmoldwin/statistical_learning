@@ -22,9 +22,9 @@ from matplotlib.patches import FancyArrowPatch
 import numpy as np
 from PIL import Image
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_fig2_fig3_clean as g23  # noqa: E402
 
 SRC_FIG1 = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_c3_v2.jpg"

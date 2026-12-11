@@ -115,19 +115,19 @@ On the 7-word diagnostic lexicon, next-character prediction solves the unsegment
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.78\linewidth]{../figures/demo/fig01_dfa_rnn_seq_neurips.jpg}
+  \includegraphics[width=0.78\linewidth]{../figures/fig1_setup.jpg}
   \caption{\textbf{Reference automata, setup, acquisition, and live predictions on the 7-word lexicon} (\texttt{ate, cat, hat, plate, plum, slate, slum}). \textbf{A:} All 23 current-word prefixes organized as a prefix tree (left) vs.\ color-matched minimal DFA (9 states, right). \textbf{B:} Elman RNN and BPTT setup. \textbf{C:} Cross-entropy, word error, and total-variation distance over training ($H=50$, seed 1) with pre- vs.\ post-training samples. \textbf{D:} Live hidden activations (top) aligned above next-character output probabilities (bottom; red dots = true next letter; character colors = minimal DFA state from \textbf{A}).}
   \label{fig:setup}
 \end{figure}
 
 Live hidden activity on a test stream (Figure~\ref{fig:setup}D) and prefix-averaged activity across all 23 partial words (Figure~\ref{fig:diag}A) closely follow the minimal DFA. Inside deterministic stems, output probability locks near 1.0; at branching prefixes (\texttt{pl}, \texttt{sl}), probability splits evenly between \texttt{a} and \texttt{u}; and across all seven completed words, regardless of length, activity and predictions collapse onto one boundary pattern. Equivalent prefixes form clean correlation blocks: \{\texttt{p}, \texttt{s}\}, \{\texttt{c}, \texttt{h}\}, \{\texttt{pl}, \texttt{sl}\}, \{\texttt{ca}, \texttt{ha}\}, \{\texttt{pla}, \texttt{sla}\}, \{\texttt{plu}, \texttt{slu}\}, and \{\texttt{at}, \texttt{plat}, \texttt{slat}\}.
 
-Population geometry separates the high-variance DFA surface from lower-variance prefix and $k$-back structure (Figure~\ref{fig:diag}B--F). Prefixes sharing a minimal DFA state correlate strongly (Figure~\ref{fig:diag}B) and lie close in hidden space (per-unit RMS distance $0.20$ vs.\ $0.77$ between DFA states; Figure~\ref{fig:diag}E), clustering tightly in the top two PCs (Figure~\ref{fig:diag}C, 64\% of variance). During closed-loop generation in that plane (Figure~\ref{fig:diag}D), each word traces a loop anchored to the shared boundary hub. Comparing all three models on the same distance scale (Figure~\ref{fig:diag}E) gives a clean ordering of within-group spread: exact prefix repeats sit closest ($0.05$), followed by distinct prefixes sharing a minimal DFA state ($0.20$), then individual letters $0$--$2$ steps back ($0.23, 0.28, 0.37$ vs.\ $0.68$ shuffle). Decoding from top-$k$ PCs (Figure~\ref{fig:diag}F) shows that the minimal DFA state reaches $1.00$ accuracy by just the top 2 PCs, while deeper PCs lift $0$-back ($1.00$ vs.\ $0.73$ DFA-only oracle), $1$-back ($0.90$ vs.\ $0.55$), $2$-back ($0.90$ vs.\ $0.40$), and current-word prefix ($0.67$ vs.\ $0.36$) well above their DFA-only oracles in this wide ($H=50 \gg 9$) network.
+Population geometry separates the high-variance DFA surface from lower-variance prefix and $k$-back structure (Figure~\ref{fig:diag}B--F). Prefixes sharing a minimal DFA state correlate strongly (Figure~\ref{fig:diag}B) and lie close in hidden space (per-unit RMS distance $0.20$ vs.\ $0.77$ between DFA states; Figure~\ref{fig:diag}E), clustering tightly in the top two PCs (Figure~\ref{fig:diag}C, 64\% of variance). During closed-loop generation in that plane (Figure~\ref{fig:diag}D), each word traces a loop anchored to the shared boundary hub. Comparing all three models on the same distance scale (Figure~\ref{fig:diag}E) gives a clean ordering of within-group spread: exact prefix repeats sit closest ($0.05$), followed by distinct prefixes sharing a minimal DFA state ($0.20$), then individual letters $0$--$4$ steps back ($0.23 \to 0.55$, all significantly below between-group distance $0.69$--$0.77$). Yet in this wide ($H=50 \gg 9$) network, a full-state linear decoder (LDA; Figure~\ref{fig:diag}F) recovers the minimal DFA ($1.00$), current-word prefix ($0.85$ vs.\ $0.36$ DFA-only oracle), and all $0$--$4$-back letters ($1.00 \to 0.89$ vs.\ $0.73 \to 0.27$ oracles) well above their DFA-only baselines ($p < 10^{-3}$).
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.89\linewidth]{../figures/demo/fig02_combined_7word_neurips.jpg}
-  \caption{\textbf{Prefix activations, population geometry, and linear decoding on the 7-word lexicon} ($H=50$, seed 1). \textbf{A:} Prefix-averaged hidden activations (top) and next-letter probabilities (bottom) across all 23 prefixes (colored by minimal DFA state). \textbf{B:} Pairwise Pearson correlation matrix across the 23 prefixes. \textbf{C:} 2D PCA of averaged prefix states. \textbf{D:} 160-step closed-loop rollout in the same PCA plane (dark teal = boundary hub; inset = full-space trajectory cosine). \textbf{E:} Pairwise per-unit RMS Euclidean distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$ (within, between, and label-shuffled; dotted = DFA-only centroid oracle) for exact prefix repeats (purple), distinct prefixes sharing a minimal DFA state (black), and letters 0--2 steps back (0 back = current character). \textbf{F:} Chance-corrected linear decoding from top-$k$ PCs and full hidden state ($\star$, same logistic-regression probe as Figures~\ref{fig:training}--\ref{fig:lookback}) for the same targets (solid = prefix and minimal DFA; dashed = 0--2 back; dotted = color-matched DFA-only oracle).}
+  \includegraphics[width=0.89\linewidth]{../figures/fig2_7word_demo.jpg}
+  \caption{\textbf{Prefix activations, population geometry, and linear decoding on the 7-word lexicon} ($H=50$, seed 1). \textbf{A:} Prefix-averaged hidden activations (top) and next-letter probabilities (bottom) across all 23 prefixes (colored by minimal DFA state). \textbf{B:} Pairwise Pearson correlation matrix across the 23 prefixes. \textbf{C:} 2D PCA of averaged prefix states. \textbf{D:} 160-step closed-loop rollout in the same PCA plane (dark teal = boundary hub; inset = full-space trajectory cosine). \textbf{E:} Pairwise per-unit RMS Euclidean distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$ (within vs.\ between; $^{***}\,p < 10^{-3}$, per-class paired $t$-test) for distinct prefixes sharing a minimal DFA state (black), exact prefix repeats (purple), and letters 0--4 steps back (0 back = current character). \textbf{F:} Chance-corrected full-state linear decoding (3-fold LDA) for the same targets against their DFA-only oracles (dotted; $^{***}\,p < 10^{-3}$, one-sided binomial test vs.\ oracle).}
   \label{fig:diag}
 \end{figure}
 
@@ -147,7 +147,7 @@ We crossed minimal DFA size (4--100, step 4; 4 artificial prefix-free vocabulari
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.88\linewidth]{../figures/compare/fig_capacity_dfa_h.jpg}
+  \includegraphics[width=0.88\linewidth]{../figures/fig3_capacity_scaling.jpg}
   \caption{\textbf{Minimal DFA size sets learning time and geometry across 2,500 networks} (DFA size 4--100 $\times$ $H = 4$--$100$, step 4; 4 vocabularies per DFA size; median over vocabularies). Lines in \textbf{A--E} are hidden sizes (green, darker = larger $H$); lines in \textbf{F} are minimal DFA sizes (viridis, purple = small, yellow = large); red dashed line = $H = \mathrm{DFA}$. \textbf{A:} $\log_{10}$ steps to $\le 3\%$ word error; grey = fraction unsolved. \textbf{B:} $d_{90}$; inset: full DFA $\times$ $H$ map (grey = unsolved; dashed = $H = \mathrm{DFA}$). \textbf{C:} Trained minus untrained single-unit selectivity (DFA state). \textbf{D:} Between minus within DFA per-unit RMS Euclidean distance ($d_{\mathrm{between}} - d_{\mathrm{within}}$, where $d = \|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$); inset: full DFA $\times$ $H$ map. \textbf{E:} Directions used by DFA centroids ($\PR/\min(K-1, H)$). \textbf{F:} Percent variance per PC. \textbf{G:} Hidden-unit activity over 120 characters at $H = 48$ for 8, 48, and 96 DFA states (units sorted by PC1 loading).}
   \label{fig:capacity}
 \end{figure}
@@ -160,7 +160,7 @@ Prefix merging is the slowest phase. The separation margin between different and
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.89\linewidth]{../figures/compare/fig_training_dfa_h.jpg}
+  \includegraphics[width=0.89\linewidth]{../figures/fig4_training_dynamics.jpg}
   \caption{\textbf{Over training, networks collapse, acquire the DFA and prefix together, then expand} (same 2,500 runs as Figure~\ref{fig:capacity}; lines = median over all $H$ per DFA size, purple = few states, yellow = many). \textbf{A:} Free-generation word error (dashed = 3\%). \textbf{B--C:} Chance-corrected linear decoding of the minimal DFA state (\textbf{B}) and current-word prefix / trie state (\textbf{C}). \textbf{D:} $d_{90}$. \textbf{E:} Directions used by DFA centroids. \textbf{F:} Between minus within DFA per-unit RMS Euclidean distance ($d_{\mathrm{between}} - d_{\mathrm{within}}$, where $d = \|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$). \textbf{G:} Effective rank of $W_{hh}$ (singular-value participation ratio). \textbf{H--I:} Frobenius norms of $W_{xh}$ and $W_{hh}$.}
   \label{fig:training}
 \end{figure}
@@ -177,7 +177,7 @@ Measuring how deep in the principal-component spectrum each representation lives
 
 \begin{figure}[tbp]
   \centering
-  \includegraphics[width=0.89\linewidth]{../figures/compare/fig_trie_lookback_dfa_h.jpg}
+  \includegraphics[width=0.89\linewidth]{../figures/fig5_lookback_vs_prefix.jpg}
   \caption{\textbf{Capacity load separates $k$-letter lookback from current-word prefix storage} (same 2,500 runs; $\mathrm{DFA}/H$ on log axes, red dashed = $\mathrm{DFA}/H = 1$; dotted = DFA-only oracle; mean $\pm$ s.e.m.\ per load bin). \textbf{A--B:} Decoding over training for DFA $= 48$ at $H = 16$ (\textbf{A}, tight) and $H = 100$ (\textbf{B}, ample): minimal DFA, current-word prefix (trie), 1--4 letters back, word accuracy, and inverted validation cross-entropy (right axis). \textbf{C:} Post-peak decay (peak $-$ final) of $k$-back letter decoding. \textbf{D:} Final $k$-back letter decoding, all letters. \textbf{E:} Same-word $k$-back letter decoding (circles) plus current-word prefix (trie, purple diamonds) and its DFA-only oracle. \textbf{F:} Previous-word $k$-back letter decoding (triangles). \textbf{G--H:} Linear decoding from top-$k$ PCs for DFA $= 48$ (mean $\pm$ s.e.m.\ over 4 vocabularies) at tight capacity ($H = 16$, \textbf{G}) and ample capacity ($H = 100$, \textbf{H}). \textbf{I:} Scale-free depth in the PC spectrum across the full DFA $\times$ $H$ sweep (148-run grid): top PCs needed to reach 80\% of above-oracle decoding divided by each run's $d_{90}$ ($k_{80}/d_{90}$; same colours/markers as \textbf{G--H}).}
   \label{fig:lookback}
 \end{figure}
@@ -268,21 +268,21 @@ For any within-word target $Y_t$, define the DFA oracle $A_{\mathrm{DFA}}(Y) = \
 
 \begin{figure}[ht]
   \centering
-  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_trie_grid_h50.jpg}
+  \includegraphics[width=\linewidth]{../figures/figA1_dfa_trie_grid.jpg}
   \caption{\textbf{Minimal DFA size, not prefix count (trie size), sets geometry} (316 artificial vocabularies, DFA size 9--49 $\times$ 20--100 prefixes, $H = 50$). \textbf{A--D:} Learning time, $d_{90}$, raw single-unit selectivity, and within- minus between-state cosine (uncentred) against prefix count (lines = DFA size); titles give standardized coefficients of a joint regression on DFA and prefix count. \textbf{E--H:} Varying DFA size at 100 prefixes: word accuracy, participation ratio over training, cumulative PCA spectra, and top-$k$ PC decoding of the DFA (solid) and current-word prefix (dashed). \textbf{I--L:} Same, varying prefix count at 25 DFA states.}
   \label{fig:grid}
 \end{figure}
 
 \begin{figure}[ht]
   \centering
-  \includegraphics[width=\linewidth]{../figures/compare/fig_dfa_vs_trie_cross_h100.jpg}
+  \includegraphics[width=\linewidth]{../figures/figA2_english_cross.jpg}
   \caption{\textbf{Controlled 5-vocabulary English cross} ($H=100$, mean $\pm$ s.e.m., 5 seeds). \textbf{Top:} Varying minimal DFA (13, 25, 49) at fixed prefix count (60; 12 words). \textbf{Bottom:} Varying prefix count (30, 60, 120; 6--27 words) at fixed minimal DFA (25). \textbf{A:} Word accuracy over training (dashed = 97\%). \textbf{B:} Participation ratio ($\PR$) over training. \textbf{C:} Final cumulative PCA spectra (dashed = 90\%; legend shows mean $\PR$ and $\langle|r|\rangle$). \textbf{D:} Top-$k$ PC linear decoding of minimal DFA (solid) vs.\ current-word prefix (dashed).}
   \label{fig:cross}
 \end{figure}
 
 \begin{figure}[ht]
   \centering
-  \includegraphics[width=\linewidth]{../figures/compare/fig_mixed_scaling_and_geom_v9.jpg}
+  \includegraphics[width=\linewidth]{../figures/figA3_english_50vocab.jpg}
   \caption{\textbf{Scaling across 50 mixed-length English vocabularies} ($H=100$, seed 1). In random vocabularies minimal DFA size and prefix count are nearly collinear ($r = 0.95$). \textbf{A:} $\log_{10}$ steps to $\le 3\%$ word error vs.\ minimal DFA size ($R^2 = 0.95$). \textbf{B--C:} Validation cross-entropy and word-error curves. \textbf{D:} Closed-loop PCA spectra. \textbf{E:} 100-step hidden-unit rasters (4 to 49 DFA states). \textbf{F:} Within-DFA, between-DFA, and $\Delta\cos$ cosine geometry with linear fits. \textbf{G:} Mean unit correlation $\langle|r|\rangle$ vs.\ DFA size (linear fit, $R^2 = 0.80$).}
   \label{fig:mixed50}
 \end{figure}

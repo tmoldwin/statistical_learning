@@ -13,13 +13,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 from PIL import Image
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(REPO), str(REPO / "scripts")]
+REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib")]
 
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from generate_fig1_fig2_unified import OUT_FIG1 as SRC_FIG1_V3  # noqa: E402
 
-OUT_FIG1_NEURIPS = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_seq_neurips.jpg"
+OUT_FIG1_NEURIPS = REPO / "paper" / "figures" / "fig1_setup.jpg"
 
 
 def render_panel_d(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Image.Image:

@@ -17,11 +17,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO / "scripts")]
+sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO)]
 from fig_overlap_check import report_overlaps  # noqa: E402
 
 IN_JSON = REPO / "experiments" / "dfa_trie_grid_h50" / "summary.json"
-OUT_FIG = REPO / "paper" / "figures" / "compare" / "fig_dfa_trie_grid_h50.jpg"
+OUT_FIG = REPO / "paper" / "figures" / "figA1_dfa_trie_grid.jpg"
 
 RC = {"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False}
 

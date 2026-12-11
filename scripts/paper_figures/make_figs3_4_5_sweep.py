@@ -22,14 +22,14 @@ from matplotlib.colors import LogNorm
 from matplotlib.lines import Line2D
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO / "scripts"), str(REPO)]
+sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO)]
 from fig_overlap_check import report_overlaps  # noqa: E402
 
 RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
-FIG_DIR = REPO / "paper" / "figures" / "compare"
-OUT4 = FIG_DIR / "fig_capacity_dfa_h.jpg"           # learning time, dimensionality, cosine
-OUT4T = FIG_DIR / "fig_training_dfa_h.jpg"           # the same quantities over training
-OUT5 = FIG_DIR / "fig_trie_lookback_dfa_h.jpg"      # tries, lookback, forgetting, word readout
+FIG_DIR = REPO / "paper" / "figures"
+OUT4 = FIG_DIR / "fig3_capacity_scaling.jpg"            # Fig 3: learning time, dimensionality, distance, centroids
+OUT4T = FIG_DIR / "fig4_training_dynamics.jpg"          # Fig 4: the same quantities over training
+OUT5 = FIG_DIR / "fig5_lookback_vs_prefix.jpg"          # Fig 5: lookback, forgetting, prefix, PC depth
 
 RC = {"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False}
 DIAG = "#FF3B30"

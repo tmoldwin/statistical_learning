@@ -29,7 +29,7 @@ warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "experiments" / "dfa_vs_trie_cross_sgd_ns"
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib"), str(REPO / "scripts" / "sweep" / "dfa_vs_trie_cross")]
 
 from trie_oracle import sample_labels  # noqa: E402
 from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
@@ -292,7 +292,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
 
     fig.suptitle(f"Controlled Real-English Cross: Minimal DFA vs. Trie Scaling (H = {H_plot}, 5 seeds)", fontsize=11.5, fontweight="bold", y=0.99)
     fig.subplots_adjust(left=0.08, right=0.99, top=0.91, bottom=0.10, wspace=0.30, hspace=0.32)
-    out = REPO / f"paper/figures/compare/fig_dfa_vs_trie_cross_h{H_plot}.jpg"
+    out = REPO / ("paper/figures/figA2_english_cross.jpg" if H_plot == 100 else f"paper/figures/archive/compare/fig_dfa_vs_trie_cross_h{H_plot}.jpg")
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", out)
 

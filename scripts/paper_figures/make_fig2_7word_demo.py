@@ -24,8 +24,8 @@ from matplotlib.patches import Patch
 import numpy as np
 from sklearn.decomposition import PCA
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(REPO), str(REPO / "scripts")]
+REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib")]
 
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from generate_fig3_v6_with_trajs import (  # noqa: E402
@@ -37,7 +37,7 @@ from generate_fig3_v6_with_trajs import (  # noqa: E402
 )
 from trie_oracle import empirical_oracle_cc, sample_labels  # noqa: E402
 
-OUT_FIG = REPO / "paper" / "figures" / "demo" / "fig02_combined_7word_neurips.jpg"
+OUT_FIG = REPO / "paper" / "figures" / "fig2_7word_demo.jpg"
 
 
 def repel_from_markers(lbl, anchors, texts, char_w=0.044, box_h=0.12, margin=0.035, n_iter=400):

@@ -19,12 +19,12 @@ from matplotlib.cm import ScalarMappable
 import numpy as np
 from scipy.cluster.hierarchy import leaves_list, linkage
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import generate_fig5_clean as g5  # noqa: E402
 
-OUT_PATH = REPO / "paper" / "figures" / "compare" / "fig_mixed_scaling_and_geom_v9.jpg"
+OUT_PATH = REPO / "paper" / "figures" / "figA3_english_50vocab.jpg"
 COL_DFA = "#0072B2"
 
 

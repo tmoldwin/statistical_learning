@@ -22,7 +22,7 @@ from matplotlib.colors import LogNorm
 from matplotlib.lines import Line2D
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO)]
+sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO / "scripts" / "sweep"), str(REPO)]
 from fig_overlap_check import report_overlaps  # noqa: E402
 
 RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
@@ -278,7 +278,7 @@ _BUCKET_CACHE = {}
 
 def hidden_raster(d, vid, H, rep=0, n_t=120):
     """Hidden states of one finished run (final weights), teacher-forced on its probe stream."""
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
+    from analyze_memory_bumps import build_stream_with_word_meta
     from probe_utils import N_PROBE, BURN
     for bi in range(4):
         bj = RICH / f"bucket_{bi}.json"
@@ -346,10 +346,10 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     a1 = r1 + [r2[0]]                                       # final values vs DFA size (green = H)
     a3r = [r2[1], r2[2]]                                    # state-centroid directions + spectrum
     a3 = list(sf[2].subplots(1, 3))                         # row 3: hidden-state rasters
-    # over-training panels go to their own figure (blue = DFA)
-    fig_t = plt.figure(figsize=(17, 16.8), facecolor="white", layout="constrained")
-    T_ = fig_t.subplots(3, 3)
-    a2 = [T_[0, 0], T_[1, 0], T_[1, 1], T_[1, 2]]
+    # over-training panels go to their own 2x3 figure (viridis = DFA size)
+    fig_t = plt.figure(figsize=(17, 10.6), facecolor="white", layout="constrained")
+    T_ = fig_t.subplots(2, 3)
+    a2 = [T_[0, 0], T_[0, 2], T_[1, 0], T_[1, 1]]
     a4 = [a1[3], a2[3], a3r[0], a2[2]]
 
     ax = a1[0]
@@ -378,7 +378,8 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_title("Word error", fontsize=10.6, fontweight="bold"); label(ax, "A", x=-0.25)
     ax = a2[1]; dfa_lines(ax, A, lambda r: [s["d90"] for s in r["snaps"]], sn)
     ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_xlabel("training iteration")
-    ax.set_ylabel("d90 (PCs for 90% variance)"); ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.25)
+    ax.set_ylabel("d90 (PCs for 90% variance)"); ax.set_title("Dimensionality (d90)", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.25)
+    dfa_cbar(fig_t, T_[0, 2])
     ax = a3r[1]
     # PCs beyond H carry exactly zero variance, so pad to 20 with zeros
     pad20 = lambda r: (list((r.get("final") or {}).get("ev_pct") or [])[:20] + [0.0] * 20)[:20]         if (r.get("final") or {}).get("ev_pct") else []
@@ -418,7 +419,7 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_ylim(0.0, 1.0); ax.set_ylabel(ylp)
     ax.set_title("Directions used by DFA centroids", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.2)
 
-    # Fig 4F: between - within DFA distance over training (viridis by DFA size)
+    # Fig 4E: between - within DFA distance over training (viridis by DFA size)
     get_diff = lambda r: [b - w if (w is not None and b is not None) else np.nan
                           for w, b in zip(get_dw(r), get_db(r))]
     ax = a4[1]; dfa_lines(ax, A, get_diff, sn)
@@ -427,34 +428,25 @@ def fig4(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_xlabel("training iteration")
     ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
     ax.grid(True, alpha=0.22)
-    ax.set_title("Between − within DFA distance", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
-    dfa_cbar(fig_t, a4[1])
+    ax.set_title("Between − within DFA distance", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.25)
     ax = a4[3]; dfa_lines(ax, A, get_p, sn); ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(0, 1.0)
-    ax.set_xlabel("training iteration"); ax.set_ylabel(ylp); ax.grid(True, alpha=0.22); ax.set_title("DFA states collapse, then spread out", fontsize=10.6, fontweight="bold"); label(ax, "E", x=-0.25)
+    ax.set_xlabel("training iteration"); ax.set_ylabel(ylp); ax.grid(True, alpha=0.22); ax.set_title("DFA states collapse, then spread out", fontsize=10.6, fontweight="bold"); label(ax, "D", x=-0.25)
 
-    # training figure, top row: DFA-state decoding and single-unit selectivity over training
-    ax = T_[0, 1]; dfa_lines(ax, A, lambda r: [s_["dfa"] for s_ in r["snaps"]], sn)
+    # Fig 4B: prefix (trie) decoding over training
+    ax = T_[0, 1]; dfa_lines(ax, A, lambda r: [s_["trie"] for s_ in r["snaps"]], sn)
     ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.02, 1.02); ax.grid(True, alpha=0.22)
-    ax.set_xlabel("training iteration"); ax.set_ylabel("DFA-state decoding (chance-corr.)")
-    ax.set_title("DFA-state decoding", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.25)
-    ax = T_[0, 2]; dfa_lines(ax, A, lambda r: [s_["trie"] for s_ in r["snaps"]], sn)
-    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.set_ylim(-0.02, 1.02); ax.grid(True, alpha=0.22)
-    ax.set_xlabel("training iteration"); ax.set_ylabel("trie-state decoding (chance-corr.)")
-    ax.set_title("Trie-state decoding", fontsize=10.6, fontweight="bold"); label(ax, "C", x=-0.25)
-    dfa_cbar(fig_t, T_[0, 2])
+    ax.set_xlabel("training iteration"); ax.set_ylabel("prefix (trie) decoding (chance-corr.)")
+    ax.set_title("Prefix (trie) decoding", fontsize=10.6, fontweight="bold"); label(ax, "B", x=-0.25)
 
-    # training figure, bottom row: the weights (W_hh rank tracks d90; weight size set by DFA size)
+    # Fig 4F: effective rank of W_hh over training
     wsp = RICH / "weight_spectra.json"
     wj = json.loads(wsp.read_text(encoding="utf-8")) if wsp.exists() else {}
     wcur = lambda k: (lambda r: [np.nan if v is None else v for v in wj.get(r['_key'], {}).get(k, [])])
-    for c, (k, ylab, title, lb) in enumerate((("sv_pr", r"effective rank of $W_{hh}$", "Recurrent weights collapse to low rank, then expand", "G"),
-                                             ("n_xh", r"$\|W_{xh}\|_F$", "Input weights grow with DFA size", "H"),
-                                             ("n_hh", r"$\|W_{hh}\|_F$", "Recurrent weights grow with DFA size", "I"))):
-        ax = T_[2, c]; dfa_lines(ax, A, wcur(k), sn)
-        ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.grid(True, alpha=0.22)
-        ax.set_xlabel("training iteration"); ax.set_ylabel(ylab)
-        ax.set_title(title, fontsize=10.6, fontweight="bold"); label(ax, lb, x=-0.25)
-    dfa_cbar(fig_t, T_[2, 2])
+    ax = T_[1, 2]; dfa_lines(ax, A, wcur("sv_pr"), sn)
+    ax.set_xscale("log"); ax.set_xlim(30, d["total_steps"]); ax.grid(True, alpha=0.22)
+    ax.set_xlabel("training iteration"); ax.set_ylabel(r"effective rank of $W_{hh}$")
+    ax.set_title("Recurrent weights collapse to low rank, then expand", fontsize=10.6, fontweight="bold"); label(ax, "F", x=-0.25)
+    dfa_cbar(fig_t, T_[1, 2])
 
     # ---- row 4: hidden-state rasters at fixed H, increasing DFA
     for k, (ax, dv) in enumerate(zip(a3, raster_dfa)):

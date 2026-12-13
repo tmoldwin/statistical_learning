@@ -26,9 +26,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep")]
-from probe_utils import BURN, N_PROBE, cv_cc_logreg  # noqa: E402
-from plot_100x100_rich import EDGES, binned, ratio_axis  # noqa: E402
+sys.path[:0] = [
+    str(REPO),
+    str(REPO / "scripts" / "sweep"),
+    str(REPO / "scripts" / "paper_figures"),
+    str(REPO / "scripts" / "paper_figures" / "lib"),
+]
+from probe_utils import BURN, N_PROBE, build_stream_with_word_meta, cv_cc_logreg  # noqa: E402
+from make_figs3_4_5_sweep import EDGES, binned, ratio_axis  # noqa: E402
 
 RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
 CACHE = RICH / "pc_depth_sweep.json"
@@ -38,7 +43,6 @@ MIN_GAIN = 0.10
 
 
 def build_stream(v):
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
     lab, _, pos_in_w, _, _, _ = build_stream_with_word_meta(v["words"], N_PROBE, BURN, seed=100 + v["vid"])
     c2i = {c: i for i, c in enumerate(v["chars"])}
     seq = np.array([c2i[c] for c in lab["char"]], dtype=np.int64)
@@ -130,7 +134,7 @@ def compute():
         w = np.load(RICH / f"weights_bucket_{bi}.npz")
         Wxh_all, Whh_all, bh_all = w["Wxh"][-1], w["Whh"][-1], w["bh"][-1]
         for i, r in enumerate(rr):
-            if r["iters_to_solve"] is None or r["vid"] not in streams or r["H"] not in h_keep:
+            if r["iters_to_solve"] is None or not (r.get("err_curve") and r["err_curve"][-1] <= 0.03) or r["vid"] not in streams or r["H"] not in h_keep:
                 continue
             H = r["H"]
             V = len(vocabs[r["vid"]]["chars"])

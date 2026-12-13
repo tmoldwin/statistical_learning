@@ -40,7 +40,7 @@ from trie_oracle import empirical_oracle_cc, sample_labels  # noqa: E402
 OUT_FIG = REPO / "paper" / "figures" / "fig2_7word_demo.jpg"
 
 
-def repel_from_markers(lbl, anchors, texts, char_w=0.044, box_h=0.12, margin=0.035, n_iter=400):
+def repel_from_markers(lbl, anchors, texts, char_w=0.052, box_h=0.135, margin=0.040, n_iter=450):
     """Push label boxes (normalized axes coords) off every marker and off each other."""
     lbl = lbl.copy()
     w = np.array([max(2, len(t)) * char_w + 0.03 for t in texts])
@@ -94,12 +94,12 @@ def main() -> None:
         "axes.spines.right": False,
     })
 
-    fig = plt.figure(figsize=(11.4, 11.8), facecolor="white")
+    fig = plt.figure(figsize=(8.6, 7.2), facecolor="white")
     outer = gridspec.GridSpec(
         3, 2,
-        height_ratios=[1.25, 0.92, 0.85],
-        left=0.075, right=0.955, top=0.965, bottom=0.055,
-        wspace=0.33, hspace=0.36,
+        height_ratios=[1.22, 0.92, 0.86],
+        left=0.088, right=0.945, top=0.955, bottom=0.075,
+        wspace=0.38, hspace=0.42,
     )
 
     # ---- Panel A (Row 0, Col 0): Prefix-condensed activations (top) & P(next) (bottom) ----
@@ -111,35 +111,35 @@ def main() -> None:
         ax.spines["right"].set_visible(True)
 
     imA1 = axA1.imshow(cond_h[p_order][:, u_order].T, aspect="auto", cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest")
-    axA1.set_title("Prefix activations & predictions", fontsize=11.5, fontweight="bold", pad=8)
-    axA1.set_ylabel("hidden units", fontsize=10.8)
+    axA1.set_title("Prefix activations & predictions", fontsize=11.2, fontweight="bold", pad=7)
+    axA1.set_ylabel("hidden units", fontsize=10.2)
     axA1.set_xticks([])
     axA1.set_yticks([0, 24, 49])
-    axA1.tick_params(axis="y", labelsize=9.8)
+    axA1.tick_params(axis="y", labelsize=9.2)
 
     imA2 = axA2.imshow(cond_p[p_order].T, aspect="auto", cmap="viridis", vmin=0, vmax=1, interpolation="nearest")
-    axA2.set_ylabel("P(next)", fontsize=10.8)
+    axA2.set_ylabel("P(next)", fontsize=10.2)
     axA2.set_yticks(np.arange(len(chars)))
-    axA2.set_yticklabels(chars, fontsize=9.2, fontweight="bold")
+    axA2.set_yticklabels(chars, fontsize=8.6, fontweight="bold")
     axA2.set_xticks(np.arange(len(ord_p)))
-    axA2.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.8, fontweight="bold")
+    axA2.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.4, fontweight="bold")
     for tk, st in zip(axA2.get_xticklabels(), ord_st):
         tk.set_color(state_to_color[st])
 
     # Crisp colorbars tucked right beside Panel A
     posA1 = axA1.get_position()
     posA2 = axA2.get_position()
-    cbA1 = fig.colorbar(imA1, cax=fig.add_axes([posA1.x1 + 0.008, posA1.y0, 0.012, posA1.height]))
-    cbA1.set_label("tanh", fontsize=9.5)
+    cbA1 = fig.colorbar(imA1, cax=fig.add_axes([posA1.x1 + 0.008, posA1.y0, 0.013, posA1.height]))
+    cbA1.set_label("tanh", fontsize=9.2)
     cbA1.set_ticks([-1, 0, 1])
-    cbA1.ax.tick_params(labelsize=8.8)
+    cbA1.ax.tick_params(labelsize=8.5)
 
-    cbA2 = fig.colorbar(imA2, cax=fig.add_axes([posA2.x1 + 0.008, posA2.y0, 0.012, posA2.height]))
-    cbA2.set_label("prob", fontsize=9.5)
+    cbA2 = fig.colorbar(imA2, cax=fig.add_axes([posA2.x1 + 0.008, posA2.y0, 0.013, posA2.height]))
+    cbA2.set_label("prob", fontsize=9.2)
     cbA2.set_ticks([0, 0.5, 1])
-    cbA2.ax.tick_params(labelsize=8.8)
+    cbA2.ax.tick_params(labelsize=8.5)
 
-    axA1.text(-0.16, 1.11, "A", transform=axA1.transAxes, fontsize=16, fontweight="bold")
+    axA1.text(-0.18, 1.12, "A", transform=axA1.transAxes, fontsize=15.5, fontweight="bold")
 
     # ---- Panel B (Row 0, Col 1): 23x23 Prefix correlation matrix ----
     axB = fig.add_subplot(outer[0, 1])
@@ -148,20 +148,20 @@ def main() -> None:
     C_mat = np.corrcoef(cond_h[p_order])
     imB = axB.imshow(C_mat, cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest", aspect="auto")
     axB.set_xticks(np.arange(len(ord_p)))
-    axB.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.8, fontweight="bold")
+    axB.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.4, fontweight="bold")
     axB.set_yticks(np.arange(len(ord_p)))
-    axB.set_yticklabels(ord_p, fontsize=8.8, fontweight="bold")
+    axB.set_yticklabels(ord_p, fontsize=8.4, fontweight="bold")
     for tk, st in zip(axB.get_xticklabels(), ord_st):
         tk.set_color(state_to_color[st])
     for tk, st in zip(axB.get_yticklabels(), ord_st):
         tk.set_color(state_to_color[st])
-    axB.set_title("Prefix correlation matrix (23 prefixes)", fontsize=11.5, fontweight="bold", pad=8)
+    axB.set_title("Prefix correlation matrix (23 prefixes)", fontsize=11.2, fontweight="bold", pad=7)
     posB = axB.get_position()
-    cbB = fig.colorbar(imB, cax=fig.add_axes([posB.x1 + 0.008, posB.y0, 0.012, posB.height]))
-    cbB.set_label("Pearson r", fontsize=9.8)
+    cbB = fig.colorbar(imB, cax=fig.add_axes([posB.x1 + 0.008, posB.y0, 0.013, posB.height]))
+    cbB.set_label("Pearson r", fontsize=9.2)
     cbB.set_ticks([-1, -0.5, 0, 0.5, 1])
-    cbB.ax.tick_params(labelsize=8.8)
-    axB.text(-0.18, 1.07, "B", transform=axB.transAxes, fontsize=16, fontweight="bold")
+    cbB.ax.tick_params(labelsize=8.5)
+    axB.text(-0.20, 1.07, "B", transform=axB.transAxes, fontsize=15.5, fontweight="bold")
 
     # ---- Panel C (Row 1, Col 0): 2D PCA surface geometry ----
     axC = fig.add_subplot(outer[1, 0])
@@ -174,7 +174,7 @@ def main() -> None:
     ylim = (y_min - 0.25 * (y_max - y_min), y_max + 0.25 * (y_max - y_min))
     anchors_norm = np.column_stack([(pts[:, 0] - xlim[0]) / (xlim[1] - xlim[0]),
                                     (pts[:, 1] - ylim[0]) / (ylim[1] - ylim[0])])
-    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.040, box_h=0.108, n_iters=900)
+    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.052, box_h=0.135, n_iters=900)
     lbl_norm = repel_from_markers(lbl_norm, anchors_norm, uniq_p)
     lbl_xy = np.column_stack([xlim[0] + lbl_norm[:, 0] * (xlim[1] - xlim[0]),
                               ylim[0] + lbl_norm[:, 1] * (ylim[1] - ylim[0])])
@@ -182,23 +182,23 @@ def main() -> None:
     for i, p in enumerate(uniq_p):
         col = state_to_color[cond_dfa[i]]
         is_w = p in word_set
-        axC.scatter(pts[i, 0], pts[i, 1], s=52 if is_w else 40, color=col, edgecolors="#222", lw=0.8, zorder=4)
+        axC.scatter(pts[i, 0], pts[i, 1], s=48 if is_w else 36, color=col, edgecolors="#222", lw=0.8, zorder=4)
         axC.annotate(
             p, xy=(pts[i, 0], pts[i, 1]), xytext=(lbl_xy[i, 0], lbl_xy[i, 1]),
-            fontsize=8.8, fontweight="bold" if is_w else "normal", color="#111",
+            fontsize=8.4, fontweight="bold" if is_w else "normal", color="#111",
             ha="center", va="center",
-            bbox=dict(boxstyle="round,pad=0.13", fc="white", ec=col, lw=1.0, alpha=0.95),
+            bbox=dict(boxstyle="round,pad=0.12", fc="white", ec=col, lw=1.0, alpha=0.95),
             arrowprops=dict(arrowstyle="-", color="#8c929a", lw=0.75, shrinkA=2, shrinkB=3),
             zorder=5,
         )
     axC.set_title("Surface geometry (2D PCA, minimal DFA)", fontsize=11.2, fontweight="bold", pad=7)
-    axC.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.8)
-    axC.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.8)
-    axC.tick_params(labelsize=9.8)
+    axC.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.2)
+    axC.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.2)
+    axC.tick_params(labelsize=9.2)
     axC.set_xlim(xlim); axC.set_ylim(ylim); axC.grid(True, linestyle=":", alpha=0.28)
-    axC.text(-0.16, 1.07, "C", transform=axC.transAxes, fontsize=16, fontweight="bold")
+    axC.text(-0.18, 1.07, "C", transform=axC.transAxes, fontsize=15.5, fontweight="bold")
 
-    # ---- Panel D (Row 1, Col 1): Closed-loop word trajectories ----
+    # ---- Panel D (Row 1, Col 1): Closed-loop word trajectories (1 trajectory per word) ----
     axD = fig.add_subplot(outer[1, 1])
     hs_cl, stream_cl = closed_loop_rollout_words(npz, n_steps=160, burn=80, seed=7)
     pts_cl = pca.transform(hs_cl)
@@ -207,45 +207,52 @@ def main() -> None:
         "ate": "#1f77b4", "cat": "#ff7f0e", "hat": "#2ca02c",
         "plate": "#d62728", "plum": "#9467bd", "slate": "#8c564b", "slum": "#e377c2",
     }
-    for k, (i0, i1, w) in enumerate(spans):
+    chosen_spans = []
+    for w in g23.g3.WORDS:
+        cands = [(k, sp) for k, sp in enumerate(spans) if sp[2] == w]
+        if not cands:
+            continue
+        pick = next(((k, sp) for k, sp in cands if k > 0 and spans[k - 1][1] == sp[0]), cands[0])
+        chosen_spans.append(pick)
+    for k, (i0, i1, w) in chosen_spans:
         col_w = word_colors[w]
+        if k > 0 and spans[k - 1][1] == i0:
+            axD.plot([pts_cl[i0 - 1, 0], pts_cl[i0, 0]], [pts_cl[i0 - 1, 1], pts_cl[i0, 1]],
+                     color="#777777", ls=":", lw=1.2, alpha=0.65, zorder=2)
         for j in range((i1 - i0) - 1):
             axD.annotate(
                 "", xy=(pts_cl[i0 + j + 1, 0], pts_cl[i0 + j + 1, 1]),
                 xytext=(pts_cl[i0 + j, 0], pts_cl[i0 + j, 1]),
-                arrowprops=dict(arrowstyle="-|>", color=col_w, lw=1.4, alpha=0.74, mutation_scale=13),
+                arrowprops=dict(arrowstyle="-|>", color=col_w, lw=2.0, alpha=0.90, mutation_scale=15),
                 zorder=3,
             )
-        if k + 1 < len(spans) and spans[k + 1][0] == i1:
-            axD.plot([pts_cl[i1 - 1, 0], pts_cl[i1, 0]], [pts_cl[i1 - 1, 1], pts_cl[i1, 1]],
-                     color="#888888", ls=":", lw=0.9, alpha=0.45, zorder=2)
 
-    end_idx = [i1 - 1 for _, i1, _ in spans]
-    axD.scatter(pts_cl[end_idx, 0], pts_cl[end_idx, 1], s=28, color="#004D40", edgecolors="white", lw=0.4, zorder=5)
+    end_idx = [i1 - 1 for _, (_, i1, _) in chosen_spans]
+    axD.scatter(pts_cl[end_idx, 0], pts_cl[end_idx, 1], s=42, color="#004D40", edgecolors="white", lw=0.6, zorder=5)
 
     hs_cl_long, stream_long = closed_loop_rollout_words(npz, n_steps=600, burn=80, seed=19)
     spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
     sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
     # Place inset cleanly in empty bottom-right quadrant below all arrows (zero overlap)
-    ax_in = axD.inset_axes([0.74, 0.10, 0.23, 0.19])
+    ax_in = axD.inset_axes([0.71, 0.09, 0.26, 0.22])
     ax_in.set_facecolor("white")
     ax_in.patch.set_alpha(0.98)
     ax_in.set_zorder(10)
     ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.56, capsize=2.2, edgecolor="#222", lw=0.6)
     ax_in.set_xticks([0, 1]); ax_in.set_xticklabels(["same", "diff"], fontsize=8.0)
     ax_in.set_ylim(0, 1.18); ax_in.set_yticks([0, 1.0]); ax_in.tick_params(axis="y", labelsize=7.8)
-    ax_in.set_title("traj. cos", fontsize=8.0, pad=1.8, fontweight="bold")
+    ax_in.set_title("traj. cos", fontsize=8.2, pad=1.8, fontweight="bold")
     ax_in.spines["top"].set_visible(False); ax_in.spines["right"].set_visible(False)
 
     axD.set_title("Closed-loop word trajectories", fontsize=11.2, fontweight="bold", pad=7)
-    axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.8)
-    axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.8)
-    axD.tick_params(labelsize=9.8)
+    axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.2)
+    axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.2)
+    axD.tick_params(labelsize=9.2)
     axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 2.6, ylim[1] + 2.2); axD.grid(True, linestyle=":", alpha=0.28)
-    axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.0, label=w) for w in g23.g3.WORDS],
-               loc="upper center", ncol=4, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=7.8,
-               handlelength=1.2, columnspacing=0.8, borderpad=0.35)
-    axD.text(-0.18, 1.07, "D", transform=axD.transAxes, fontsize=16, fontweight="bold")
+    axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.2, label=w) for w in g23.g3.WORDS],
+               loc="upper center", ncol=4, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=8.0,
+               handlelength=1.1, columnspacing=0.7, borderpad=0.32)
+    axD.text(-0.20, 1.07, "D", transform=axD.transAxes, fontsize=15.5, fontweight="bold")
 
     # ---- Panel E (Row 2, Col 0): Single-timestep per-unit RMS Euclidean distance ----
     axE = fig.add_subplot(outer[2, 0])
@@ -322,16 +329,16 @@ def main() -> None:
         if stars_wb:
             axE.text(i + bw / 2, b_val + 0.014, stars_wb, ha="center", va="bottom", fontsize=8.0,
                      fontweight="bold", color="#555555")
-    axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=8.2)
+    axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=8.4)
     axE.set_ylabel(r"per-unit RMS distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$", fontsize=9.6)
-    axE.tick_params(axis="y", labelsize=9.6)
+    axE.tick_params(axis="y", labelsize=9.2)
     axE.set_ylim(0.0, 1.02); axE.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8]); axE.grid(True, axis="y", alpha=0.22)
     axE.set_title("Single-timestep population distance", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.90, edgecolor="#222222", label="within"),
         Patch(facecolor="#444444", alpha=0.35, edgecolor="#444444", label="between"),
     ], loc="upper left", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.4, ncol=2, columnspacing=0.9, handlelength=1.3)
-    axE.text(-0.16, 1.07, "E", transform=axE.transAxes, fontsize=16, fontweight="bold")
+    axE.text(-0.18, 1.07, "E", transform=axE.transAxes, fontsize=15.5, fontweight="bold")
 
     # ---- Panel F (Row 2, Col 1): Full-state linear decoding bar chart (LDA) vs DFA oracle ----
     from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
@@ -389,16 +396,16 @@ def main() -> None:
                 axF.text(i, acc_t + 0.015, stars, ha="center", va="bottom", fontsize=9.5,
                          fontweight="bold", color="#222222")
 
-    axF.set_xticks(range(len(bar_targets))); axF.set_xticklabels([b[0] for b in bar_targets], fontsize=8.2)
-    axF.set_ylabel("linear decoding (chance-corr.)", fontsize=9.8)
-    axF.tick_params(axis="y", labelsize=9.6)
+    axF.set_xticks(range(len(bar_targets))); axF.set_xticklabels([b[0] for b in bar_targets], fontsize=8.4)
+    axF.set_ylabel("linear decoding (chance-corr.)", fontsize=10.2)
+    axF.tick_params(axis="y", labelsize=9.2)
     axF.set_ylim(0.0, 1.28); axF.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0]); axF.grid(True, axis="y", alpha=0.22)
     axF.set_title("Linear decoding (full hidden state)", fontsize=11.2, fontweight="bold", pad=7)
     axF.legend(handles=[
         Patch(facecolor="#444444", alpha=0.90, edgecolor="#222222", label="network (LDA)"),
         Line2D([0], [0], color="#111111", lw=2.0, ls=":", label="DFA-only oracle"),
     ], loc="upper right", frameon=True, facecolor="white", edgecolor="#DDDDDD", fontsize=8.2, ncol=2, columnspacing=0.8)
-    axF.text(-0.18, 1.07, "F", transform=axF.transAxes, fontsize=16, fontweight="bold")
+    axF.text(-0.20, 1.07, "F", transform=axF.transAxes, fontsize=15.5, fontweight="bold")
 
     from fig_overlap_check import report_overlaps
     report_overlaps(fig, ignore=("//",))

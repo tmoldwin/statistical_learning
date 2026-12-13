@@ -21,7 +21,7 @@ from PIL import Image
 from scipy.cluster.hierarchy import leaves_list, linkage
 from sklearn.decomposition import PCA
 
-REPO = Path(r"c:\Code\statistical_learning")
+REPO = Path(__file__).resolve().parents[3]
 DATA_DIR = REPO / "experiments" / "seven_word_c3_demo_ns"
 FIG_DEMO = REPO / "paper" / "figures" / "demo"
 FIG_MAIN = REPO / "paper" / "figures" / "main"

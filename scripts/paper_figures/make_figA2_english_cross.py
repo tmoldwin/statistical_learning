@@ -197,7 +197,7 @@ def analyze_one(path: Path) -> dict:
 
 
 def plot_main(res: list[dict], H_plot: int = 100) -> None:
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9.2,
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.5,
                          "axes.spines.top": False, "axes.spines.right": False})
     subH = [d for d in res if d["H"] == H_plot]
     arms = [
@@ -207,7 +207,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
          ["#FF7F0E", "#1F77B4", "#9467BD"]),
     ]
 
-    fig, axs = plt.subplots(2, 4, figsize=(15.2, 6.8), facecolor="white")
+    fig, axs = plt.subplots(2, 4, figsize=(9.8, 4.9), facecolor="white")
 
     for r, (arm_title, vlist, cols) in enumerate(arms):
         tmax = max(max(d["metric_iters"]) for d in subH if d["vocab"] in vlist)
@@ -228,9 +228,9 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
         ax0.set_xticks([0, 100, 1000, 10000])
         ax0.set_xlim(0, tmax); ax0.set_ylim(-0.02, 1.03); ax0.grid(True, alpha=0.22)
         ax0.set_ylabel("word accuracy (free gen.)")
-        ax0.legend(frameon=True, facecolor="white", edgecolor="#DDD", fontsize=7.2, loc="upper left")
-        ax0.text(-0.32, 0.5, arm_title.replace(" (", "\n("), transform=ax0.transAxes, rotation=90,
-                 ha="center", va="center", fontsize=9.2, fontweight="bold")
+        ax0.legend(frameon=True, facecolor="white", edgecolor="#DDD", fontsize=8.0, loc="upper left")
+        ax0.text(-0.34, 0.5, arm_title.replace(" (", "\n("), transform=ax0.transAxes, rotation=90,
+                 ha="center", va="center", fontsize=9.8, fontweight="bold")
         if r == 0: ax0.set_title("A. Learning curves", fontweight="bold")
         if r == 1: ax0.set_xlabel("training iteration")
 
@@ -264,7 +264,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
         ax2.axhline(0.90, color="#666666", ls="--", lw=0.9)
         ax2.set_xlim(1, 25); ax2.set_ylim(0, 1.03); ax2.grid(True, alpha=0.22)
         ax2.set_ylabel("cumulative PC variance")
-        ax2.legend(frameon=False, fontsize=7.6, loc="lower right")
+        ax2.legend(frameon=False, fontsize=8.2, loc="lower right")
         if r == 0: ax2.set_title("C. Final PCA spectrum", fontweight="bold")
         if r == 1: ax2.set_xlabel("number of top PCs")
 
@@ -279,7 +279,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
             ax3.plot(x_idx, m_d, color=col, lw=2.2, ls="-", marker="o", ms=3.5)
             ax3.plot(x_idx, m_t, color=col, lw=1.8, ls="--", marker="s", ms=3.0, alpha=0.85)
         ax3.set_xticks(x_idx)
-        ax3.set_xticklabels([str(k) if k < H_plot else f"All\n({H_plot})" for k in ks], fontsize=7.6)
+        ax3.set_xticklabels([str(k) if k < H_plot else f"All\n({H_plot})" for k in ks], fontsize=8.4)
         ax3.set_ylim(0.0, 1.04); ax3.grid(True, alpha=0.22)
         ax3.set_ylabel("linear decoding (chance-corr.)")
         if r == 0:
@@ -287,11 +287,11 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
             ax3.legend(handles=[
                 Line2D([0], [0], color="#444444", lw=2.2, ls="-", marker="o", ms=4, label="Minimal DFA"),
                 Line2D([0], [0], color="#444444", lw=1.8, ls="--", marker="s", ms=3.5, label="Trie (prefix)"),
-            ], frameon=False, fontsize=8.0, loc="lower right")
+            ], frameon=False, fontsize=8.6, loc="lower right")
         if r == 1: ax3.set_xlabel("top-k PCs")
 
-    fig.suptitle(f"Controlled Real-English Cross: Minimal DFA vs. Trie Scaling (H = {H_plot}, 5 seeds)", fontsize=11.5, fontweight="bold", y=0.99)
-    fig.subplots_adjust(left=0.08, right=0.99, top=0.91, bottom=0.10, wspace=0.30, hspace=0.32)
+    fig.suptitle(f"Controlled Real-English Cross: Minimal DFA vs. Trie Scaling (H = {H_plot}, 5 seeds)", fontsize=12.0, fontweight="bold", y=0.99)
+    fig.subplots_adjust(left=0.10, right=0.99, top=0.89, bottom=0.12, wspace=0.35, hspace=0.36)
     out = REPO / ("paper/figures/figA2_english_cross.jpg" if H_plot == 100 else f"paper/figures/archive/compare/fig_dfa_vs_trie_cross_h{H_plot}.jpg")
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", out)

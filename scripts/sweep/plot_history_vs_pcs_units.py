@@ -19,15 +19,18 @@ from matplotlib.lines import Line2D
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep")]
-from probe_utils import BURN, N_PROBE, cv_cc_logreg  # noqa: E402
+sys.path[:0] = [
+    str(REPO),
+    str(REPO / "scripts" / "sweep"),
+    str(REPO / "scripts" / "paper_figures" / "lib"),
+]
+from probe_utils import BURN, N_PROBE, build_stream_with_word_meta, cv_cc_logreg  # noqa: E402
 
 RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
 OUT = REPO / "paper" / "figures" / "compare" / "fig_history_vs_pcs_units.jpg"
 
 
 def build_stream(v):
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
     lab, _, pos_in_w, _, _, _ = build_stream_with_word_meta(v["words"], N_PROBE, BURN, seed=100 + v["vid"])
     c2i = {c: i for i, c in enumerate(v["chars"])}
     seq = np.array([c2i[c] for c in lab["char"]], dtype=np.int64)
@@ -99,7 +102,7 @@ def main():
             rr = json.loads((RICH / f"bucket_{bi}.json").read_text(encoding="utf-8"))
             w = np.load(RICH / f"weights_bucket_{bi}.npz")
             for i, r in enumerate(rr):
-                if r["dfa_n"] == dfa_target and r["H"] == H_tgt and r["iters_to_solve"] is not None:
+                if r["dfa_n"] == dfa_target and r["H"] == H_tgt and r["iters_to_solve"] is not None and r.get("err_curve") and r["err_curve"][-1] <= 0.03:
                     v = vocabs[r["vid"]]
                     V = len(v["chars"])
                     st = build_stream(v)

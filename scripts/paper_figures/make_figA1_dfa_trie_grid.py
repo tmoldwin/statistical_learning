@@ -23,7 +23,7 @@ from fig_overlap_check import report_overlaps  # noqa: E402
 IN_JSON = REPO / "experiments" / "dfa_trie_grid_h50" / "summary.json"
 OUT_FIG = REPO / "paper" / "figures" / "figA1_dfa_trie_grid.jpg"
 
-RC = {"font.family": "DejaVu Sans", "font.size": 10, "axes.spines.top": False, "axes.spines.right": False}
+RC = {"font.family": "DejaVu Sans", "font.size": 11.0, "axes.spines.top": False, "axes.spines.right": False}
 
 
 def metrics(r):
@@ -69,7 +69,7 @@ def main():
     DF, TR = sorted(set(dfa.astype(int))), sorted(set(trie.astype(int)))
 
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(19, 14), facecolor="white", layout="constrained")
+    fig = plt.figure(figsize=(10.8, 8.2), facecolor="white", layout="constrained")
     sf = fig.subfigures(2, 1, height_ratios=[1, 2], hspace=0.02)
     axs = sf[0].subplots(1, 4)
     dax = sf[1].subplots(2, 4)
@@ -92,10 +92,11 @@ def main():
                     xs.append(tv); ms_.append(y[s].mean()); ses.append(y[s].std() / np.sqrt(s.sum()))
             ax.errorbar(xs, ms_, ses, fmt="-s", color=col, lw=1.6, ms=3.5, capsize=1.5, elinewidth=0.8)
         ax.set_xlabel("trie size"); ax.set_ylabel(ylab); ax.grid(True, alpha=0.22)
-        ax.set_title(f"{title}{chr(10)}β_DFA = {bd:+.2f},  β_trie = {bt:+.2f},  R² = {r2:.2f}", fontsize=10.5)
-        c2 = fig.colorbar(plt.cm.ScalarMappable(norm=dnorm, cmap=dcm), ax=ax, fraction=0.046, pad=0.03)
-        c2.set_label("minimal DFA states", fontsize=9); c2.ax.tick_params(labelsize=8)
-        ax.text(-0.25, 1.03, next(letters), transform=ax.transAxes, fontsize=15, fontweight="bold")
+        ax.set_title(f"{title}{chr(10)}β_DFA = {bd:+.2f},  β_trie = {bt:+.2f},  R² = {r2:.2f}", fontsize=10.2)
+        if c == 3:
+            c2 = fig.colorbar(plt.cm.ScalarMappable(norm=dnorm, cmap=dcm), ax=ax, fraction=0.046, pad=0.03)
+            c2.set_label("minimal DFA states", fontsize=10.0); c2.ax.tick_params(labelsize=9.0)
+        ax.text(-0.25, 1.03, next(letters), transform=ax.transAxes, fontsize=16, fontweight="bold")
         print(f"{key:5s} beta_DFA={bd:+.3f} beta_trie={bt:+.3f} R2={r2:.2f}")
 
     # ---- rows 4-5: training dynamics, spectra and DFA-vs-trie decoding;
@@ -130,22 +131,22 @@ def main():
         row[1].set_xscale("log"); row[1].set_xlim(30, d["total_steps"]); row[1].set_ylabel("effective dimensionality (PR)")
         row[2].axhline(0.9, color="#777", ls=":", lw=1); row[2].set_xlim(1, 25); row[2].set_ylim(0, 1.02)
         row[2].set_ylabel("cumulative PC variance")
-        row[3].set_xticks(kx); row[3].set_xticklabels([str(k) if k != topk[-1] else f"all{chr(10)}({k})" for k in topk], fontsize=8)
+        row[3].set_xticks(kx); row[3].set_xticklabels([str(k) if k != topk[-1] else f"all{chr(10)}({k})" for k in topk], fontsize=8.5)
         row[3].set_ylim(0, 1.05); row[3].set_ylabel("linear decoding (chance-corr.)")
         for ax in row:
             ax.grid(True, alpha=0.22)
         row[0].set_xlabel("training iteration"); row[1].set_xlabel("training iteration")
         row[2].set_xlabel("number of top PCs"); row[3].set_xlabel("top-k PCs")
         c_ = fig.colorbar(plt.cm.ScalarMappable(norm=norm_, cmap=cmap_), ax=row[3], fraction=0.046, pad=0.03)
-        c_.set_label(cbl, fontsize=9); c_.ax.tick_params(labelsize=8)
+        c_.set_label(cbl, fontsize=10.0); c_.ax.tick_params(labelsize=9.0)
         for ax in row:
-            ax.text(-0.25, 1.03, next(letters2), transform=ax.transAxes, fontsize=15, fontweight="bold")
+            ax.text(-0.25, 1.03, next(letters2), transform=ax.transAxes, fontsize=16, fontweight="bold")
     from matplotlib.lines import Line2D
     dax[0, 3].legend(handles=[Line2D([0], [0], color="#444", lw=1.6, label="minimal DFA state"),
                               Line2D([0], [0], color="#444", lw=1.4, ls="--", label="trie (prefix) state")],
-                     loc="lower right", fontsize=8.4, frameon=True, framealpha=0.95, edgecolor="#DDD")
-    dax[0, 0].set_title(f"vary DFA, trie = {FIX_TRIE}", loc="left", fontsize=10, fontweight="bold")
-    dax[1, 0].set_title(f"vary trie, DFA = {FIX_DFA}", loc="left", fontsize=10, fontweight="bold")
+                     loc="lower right", fontsize=8.8, frameon=True, framealpha=0.95, edgecolor="#DDD")
+    dax[0, 0].set_title(f"vary DFA, trie = {FIX_TRIE}", loc="left", fontsize=10.5, fontweight="bold")
+    dax[1, 0].set_title(f"vary trie, DFA = {FIX_DFA}", loc="left", fontsize=10.5, fontweight="bold")
 
     if live:
         fig.text(0.995, -0.004, live, ha="right", va="top", fontsize=8, color="#C00")

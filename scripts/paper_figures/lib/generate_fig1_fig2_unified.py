@@ -18,24 +18,57 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 import numpy as np
 from PIL import Image
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import generate_demo_c3_figs as g3  # noqa: E402
 import generate_fig2_fig3_clean as g23  # noqa: E402
+from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
 
-SRC_FIG1 = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_c3_v2.jpg"
+_DEMO_SRC = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_c3_v2.jpg"
+_ARCH_SRC = REPO / "paper" / "figures" / "archive" / "demo" / "fig01_dfa_rnn_learning_c3_v2.jpg"
+SRC_FIG1 = _DEMO_SRC if _DEMO_SRC.exists() else _ARCH_SRC
 OUT_FIG1 = REPO / "paper" / "figures" / "demo" / "fig01_dfa_rnn_learning_c3_v3.jpg"
 OUT_FIG2 = REPO / "paper" / "figures" / "demo" / "fig02_dfa_act_prob_c3_v5.jpg"
 COL_DFA = "#0072B2"
-COL_TRIE = "#332288"
+COL_TRIE = "#7B3294"
+COL_LOOK = "#238443"
+K_COLS_U = {0: "#A6D96A", 1: "#66BD63", 2: "#238443", 3: "#2B8CBE", 4: "#084081"}
 
 
-def render_top_row_fig1(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Image.Image:
-    """Render Panel A: 7-word Prefix Tree (left) + Minimal DFA (right) at exact pixel size."""
+def _automaton_data() -> dict:
+    words = list(g3.WORDS)
+    dfa = build_minimized_vocabulary_automaton(words)
+    states = sorted(dfa.dfa.states)
+    state_to_color = {s: g3.DFA_PALETTE[i % len(g3.DFA_PALETTE)] for i, s in enumerate(states)}
+    uniq_p = sorted({w[: i + 1] for w in words for i in range(len(w))})
+    cond_dfa = []
+    for p in uniq_p:
+        st = dfa.dfa.start
+        for ch in p:
+            st = dfa.dfa.transition(st, ch)
+        cond_dfa.append(st)
+    return {
+        "dfa": dfa,
+        "states": states,
+        "state_to_color": state_to_color,
+        "uniq_p": uniq_p,
+        "cond_dfa": cond_dfa,
+    }
+
+
+def render_top_row_fig1(D: dict | None = None, width_px: int = 2000, height_px: int = 960, dpi: int = 200) -> Image.Image:
+    """Render Panel A showing all 3 hypotheses:
+    (1) k-letter lookback buffer (monochrome, no word boundaries) on top,
+    (2) lookback reset at word boundaries -> current-word prefix / trie (bottom left), and
+    (3) color-matched minimal DFA merging equivalent prefixes (bottom right).
+    """
+    if D is None:
+        D = _automaton_data()
     dfa = D["dfa"]
     states = D["states"]
     state_to_color = D["state_to_color"]
@@ -57,25 +90,105 @@ def render_top_row_fig1(D: dict, width_px: int, height_px: int, dpi: int = 200) 
     plt.rcParams.update({"font.family": "DejaVu Sans"})
     fig = plt.figure(figsize=(width_px / dpi, height_px / dpi), dpi=dpi, facecolor="white")
 
-    fig.text(0.014, 0.965, "A", fontsize=14.5, fontweight="bold", va="top")
+    fig.text(0.014, 0.975, "A", fontsize=19.0, fontweight="bold", va="top")
 
-    # Left: Prefix Tree (Trie)
-    axL = fig.add_axes([0.032, 0.04, 0.455, 0.90])
+    # ---- Top strip: (1) k-letter lookback buffer (simple monochrome, no word boundaries) ----
+    axT = fig.add_axes([0.045, 0.715, 0.935, 0.265])
+    axT.axis("off")
+    axT.set_xlim(0.0, 1.0)
+    axT.set_ylim(0.0, 1.0)
+    axT.text(0.0, 0.96, "(1) k-letter lookback buffer (last k characters, no word boundaries)",
+             fontsize=12.4, fontweight="bold", color="#1F2937", va="top")
+
+    stream = list("catplumplateha")
+    t_cur = 8  # 'l' in 'plate'
+    x0_s, dx_s = 0.082, 0.064
+    tile_w, tile_h = 0.048, 0.28
+    y_tile = 0.33
+
+    xs_c = [x0_s + i * dx_s for i in range(len(stream))]
+    axT.text(xs_c[0] - 0.048, y_tile + tile_h / 2, "…", fontsize=14, color="#6B7280", ha="center", va="center")
+    axT.text(xs_c[-1] + 0.048, y_tile + tile_h / 2, "…", fontsize=14, color="#6B7280", ha="center", va="center")
+
+    for i, ch in enumerate(stream):
+        xc = xs_c[i]
+        lag = t_cur - i
+        if lag == 0:
+            fc, ec, lw, tc = "#D1D5DB", "#111827", 2.0, "#111827"
+        elif 1 <= lag <= 4:
+            fc, ec, lw, tc = "#E5E7EB", "#374151", 1.5, "#111827"
+        else:
+            fc, ec, lw, tc = "#F9FAFB", "#D1D5DB", 1.0, "#6B7280"
+        box = FancyBboxPatch(
+            (xc - tile_w / 2, y_tile), tile_w, tile_h,
+            boxstyle="round,pad=0.003,rounding_size=0.012",
+            facecolor=fc, edgecolor=ec, linewidth=lw, zorder=3,
+        )
+        axT.add_patch(box)
+        axT.text(xc, y_tile + tile_h / 2, ch, fontsize=12.5,
+                 fontweight="bold" if 0 <= lag <= 4 else "medium",
+                 color=tc, ha="center", va="center", zorder=4)
+
+        if 0 <= lag <= 4:
+            lbl = "t" if lag == 0 else f"t−{lag}"
+            axT.text(xc, y_tile + tile_h + 0.045, lbl, fontsize=9.6,
+                     fontweight="bold" if lag == 0 else "medium",
+                     color="#111827" if lag == 0 else "#374151", ha="center", va="bottom", zorder=4)
+
+    xl_k = xs_c[t_cur - 4] - tile_w * 0.45
+    xr_k = xs_c[t_cur] + tile_w * 0.45
+    axT.plot([xl_k, xl_k, xr_k, xr_k], [0.27, 0.20, 0.20, 0.27], color="#374151", lw=1.4, zorder=3)
+    axT.text(0.5 * (xl_k + xr_k), 0.04, "last k characters retained (e.g., k = 4)", fontsize=9.8,
+             fontweight="bold", color="#374151", ha="center", va="bottom")
+
+    # Subtle horizontal divider between (1) and (2)/(3)
+    fig.add_artist(plt.Line2D([0.032, 0.980], [0.695, 0.695], color="#E5E7EB", lw=1.2, transform=fig.transFigure))
+
+    # ---- Bottom-left: (2) Current-word prefix / trie (lookback reset at boundaries) ----
+    axL = fig.add_axes([0.032, 0.02, 0.455, 0.655])
     axL.axis("off")
-    axL.text(0.01, 0.98, "Prefix tree (trie; 23 prefixes, colored by minimal DFA state)",
-             fontsize=9.4, fontweight="bold", color=COL_TRIE, va="top")
+    axL.text(0.01, 0.985, "(2) Current-word prefix / trie (reset at boundaries)",
+             fontsize=11.2, fontweight="bold", color=COL_TRIE, va="top")
+
+    # Mini-stream showing boundary reset: ... p l u m | p l a t e ...
+    mini_stream = list("plumplate")
+    dx_m, tile_wm, tile_hm, y_m = 0.051, 0.041, 0.072, 0.780
+    xs_m = [0.062 + i * dx_m + (0.022 if i >= 4 else 0.0) for i in range(len(mini_stream))]
+    axL.text(xs_m[0] - 0.042, y_m + tile_hm / 2, "…", fontsize=11, color="#9CA3AF", ha="center", va="center")
+    axL.text(xs_m[-1] + 0.042, y_m + tile_hm / 2, "…", fontsize=11, color="#9CA3AF", ha="center", va="center")
+    for i, ch in enumerate(mini_stream):
+        xm = xs_m[i]
+        if i < 4:
+            fc, ec, lw, tc = "#F3F4F6", "#D1D5DB", 0.9, "#9CA3AF"
+        elif i <= 5:
+            fc, ec, lw, tc = "#F3E8FF", COL_TRIE, 1.6, "#111827"
+        else:
+            fc, ec, lw, tc = "#F9FAFB", "#D1D5DB", 0.9, "#6B7280"
+        axL.add_patch(FancyBboxPatch(
+            (xm - tile_wm / 2, y_m), tile_wm, tile_hm,
+            boxstyle="round,pad=0.002,rounding_size=0.008",
+            facecolor=fc, edgecolor=ec, linewidth=lw, zorder=3,
+        ))
+        axL.text(xm, y_m + tile_hm / 2, ch, fontsize=9.6,
+                 fontweight="bold" if 4 <= i <= 5 else "medium",
+                 color=tc, ha="center", va="center", zorder=4)
+    xb_m = 0.5 * (xs_m[3] + xs_m[4])
+    axL.plot([xb_m, xb_m], [y_m - 0.018, y_m + tile_hm + 0.018], color="#6B7280", ls="--", lw=1.3, zorder=2)
+    axL.text(xb_m, y_m + tile_hm + 0.024, "boundary", fontsize=7.8, color="#4B5563", ha="center", va="bottom")
+    axL.text(xs_m[-1] + 0.072, y_m + tile_hm / 2, '→ prefix "pl"', fontsize=9.4,
+             fontweight="bold", color=COL_TRIE, ha="left", va="center")
 
     trie_pos = {
-        "ε":     (0.05, 0.47),
-        "c":     (0.21, 0.85), "ca":  (0.41, 0.85), "cat":  (0.61, 0.85),
-        "h":     (0.21, 0.71), "ha":  (0.41, 0.71), "hat":  (0.61, 0.71),
-        "a":     (0.21, 0.57), "at":  (0.41, 0.57), "ate":  (0.61, 0.57),
-        "p":     (0.21, 0.37), "pl":  (0.38, 0.37),
-        "pla":   (0.57, 0.44), "plat":(0.76, 0.44), "plate":(0.94, 0.44),
-        "plu":   (0.57, 0.30), "plum":(0.76, 0.30),
-        "s":     (0.21, 0.14), "sl":  (0.38, 0.14),
-        "sla":   (0.57, 0.20), "slat":(0.76, 0.20), "slate":(0.94, 0.20),
-        "slu":   (0.57, 0.06), "slum":(0.76, 0.06),
+        "ε":     (0.05, 0.365),
+        "c":     (0.21, 0.680), "ca":  (0.41, 0.680), "cat":  (0.61, 0.680),
+        "h":     (0.21, 0.565), "ha":  (0.41, 0.565), "hat":  (0.61, 0.565),
+        "a":     (0.21, 0.450), "at":  (0.41, 0.450), "ate":  (0.61, 0.450),
+        "p":     (0.21, 0.285), "pl":  (0.38, 0.285),
+        "pla":   (0.57, 0.335), "plat":(0.76, 0.335), "plate":(0.94, 0.335),
+        "plu":   (0.57, 0.230), "plum":(0.76, 0.230),
+        "s":     (0.21, 0.095), "sl":  (0.38, 0.095),
+        "sla":   (0.57, 0.145), "slat":(0.76, 0.145), "slate":(0.94, 0.145),
+        "slu":   (0.57, 0.045), "slum":(0.76, 0.045),
     }
     trie_edges = [
         ("ε", "c"), ("c", "ca"), ("ca", "cat"),
@@ -90,38 +203,40 @@ def render_top_row_fig1(D: dict, width_px: int, height_px: int, dpi: int = 200) 
         x0, y0 = trie_pos[p0]
         x1, y1 = trie_pos[p1]
         axL.add_patch(FancyArrowPatch(
-            (x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=9.5,
-            lw=1.1, color="#666666", shrinkA=12, shrinkB=12, zorder=2,
+            (x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=10.5,
+            lw=1.3, color="#666666", shrinkA=13, shrinkB=13, zorder=2,
         ))
     word_set = set(g23.g3.WORDS)
     for p, (x, y) in trie_pos.items():
         col = state_to_color[find_st(p)]
         is_w = p in word_set
         axL.text(
-            x, y, p, fontsize=8.0 if len(p) <= 3 else 7.4,
+            x, y, p, fontsize=9.4 if len(p) <= 3 else 8.6,
             fontweight="bold" if is_w else "medium",
             ha="center", va="center", color="#111111",
-            bbox=dict(boxstyle="round,pad=0.24", fc="white", ec=col, lw=2.1 if is_w else 1.5),
+            bbox=dict(boxstyle="round,pad=0.20", fc="white", ec=col, lw=2.2 if is_w else 1.6),
             zorder=4,
         )
     axL.set_xlim(-0.02, 1.02); axL.set_ylim(-0.02, 1.02)
 
-    # Right: Minimal DFA (9 states)
-    axR = fig.add_axes([0.515, 0.04, 0.465, 0.90])
+    # ---- Bottom-right: (3) Minimal DFA (9 states) ----
+    axR = fig.add_axes([0.515, 0.02, 0.465, 0.655])
     axR.axis("off")
-    axR.text(0.01, 0.98, "Minimal DFA (9 states, color-matched)",
-             fontsize=9.4, fontweight="bold", color=COL_DFA, va="top")
+    axR.text(0.01, 0.98, "(3) Minimal DFA (9 states, color-matched)",
+             fontsize=11.6, fontweight="bold", color=COL_DFA, va="top")
+    axR.text(0.01, 0.895, "merges prefixes with identical continuations (e.g., pl & sl)",
+             fontsize=9.2, color="#4B5563", va="top")
 
     coords = {
-        find_st("ε"):   (0.06, 0.48),
-        find_st("c"):   (0.28, 0.80),
-        find_st("ca"):  (0.57, 0.80),
-        find_st("p"):   (0.20, 0.18),
-        find_st("pl"):  (0.39, 0.18),
-        find_st("plu"): (0.64, 0.12),
-        find_st("a"):   (0.49, 0.48),
-        find_st("at"):  (0.71, 0.48),
-        find_st("ate"): (0.91, 0.48),
+        find_st("ε"):   (0.06, 0.41),
+        find_st("c"):   (0.28, 0.70),
+        find_st("ca"):  (0.57, 0.70),
+        find_st("p"):   (0.20, 0.14),
+        find_st("pl"):  (0.39, 0.14),
+        find_st("plu"): (0.64, 0.09),
+        find_st("a"):   (0.49, 0.41),
+        find_st("at"):  (0.71, 0.41),
+        find_st("ate"): (0.91, 0.41),
     }
     edge_labels = {}
     for (s0, ch), s1 in dfa.dfa.delta.items():
@@ -134,14 +249,16 @@ def render_top_row_fig1(D: dict, width_px: int, height_px: int, dpi: int = 200) 
         rad = -0.15 if (s0 == find_st("ca") and s1 == find_st("ate")) else (0.17 if (s0 == find_st("plu") and s1 == find_st("ate")) else 0.0)
         axR.add_patch(FancyArrowPatch(
             (x0, y0), (x1, y1), connectionstyle=f"arc3,rad={rad}",
-            arrowstyle="-|>", mutation_scale=11, lw=1.3, color="#444444",
-            shrinkA=19, shrinkB=19, zorder=2,
+            arrowstyle="-|>", mutation_scale=12, lw=1.4, color="#444444",
+            shrinkA=21, shrinkB=21, zorder=2,
         ))
         mx = 0.5 * (x0 + x1) + (0.036 if rad < 0 else (-0.024 if rad > 0 else 0.0))
-        my = 0.5 * (y0 + y1) + (0.055 if abs(y1 - y0) < 0.05 else 0.032)
-        axR.text(mx, my, "/".join(sorted(chs_e)), fontsize=8.4, fontweight="bold",
+        my = 0.5 * (y0 + y1) + (0.052 if abs(y1 - y0) < 0.05 else 0.030)
+        if s0 == find_st("ε") and s1 == find_st("p"):
+            mx -= 0.018
+        axR.text(mx, my, "/".join(sorted(chs_e)), fontsize=9.8, fontweight="bold",
                  ha="center", va="center", color="#222222",
-                 bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.9), zorder=4)
+                 bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=1.0), zorder=4)
 
     for s, (x, y) in coords.items():
         col = state_to_color[s]
@@ -149,17 +266,17 @@ def render_top_row_fig1(D: dict, width_px: int, height_px: int, dpi: int = 200) 
         lbls = [p for p in st_prefs[s] if p != "ε"] if len(st_prefs[s]) > 1 else st_prefs[s]
         if len(lbls) >= 5:
             txt = "\n".join([", ".join(lbls[:2]), ", ".join(lbls[2:5]), ", ".join(lbls[5:])])
-            fs = 7.0
+            fs = 8.4
         elif len(lbls) >= 3:
             txt = "\n".join(lbls)
-            fs = 7.6
+            fs = 9.0
         else:
             txt = "\n".join(lbls)
-            fs = 8.4
+            fs = 9.8
         axR.text(
             x, y, txt, fontsize=fs, fontweight="bold" if is_acc else "medium",
             ha="center", va="center", color="#111111",
-            bbox=dict(boxstyle="round,pad=0.32" if is_acc else "circle,pad=0.28",
+            bbox=dict(boxstyle="round,pad=0.28" if is_acc else "circle,pad=0.26",
                       fc="white", ec=col, lw=2.4 if is_acc else 2.0),
             zorder=5,
         )

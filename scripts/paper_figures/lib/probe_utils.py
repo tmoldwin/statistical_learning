@@ -50,8 +50,40 @@ def _init_worker(meta):
     _META = meta
 
 
+def build_stream_with_word_meta(words: list[str], n_steps: int, burn: int, seed: int = 42):
+    """Exact RNG stream draw returning labels plus word_idx, pos_in_word, is_end, cur_word, prev_word."""
+    from pathlib import Path
+    import sys
+    lib_dir = str(Path(__file__).resolve().parent)
+    repo_dir = str(Path(__file__).resolve().parents[3])
+    for d in (repo_dir, lib_dir):
+        if d not in sys.path:
+            sys.path.insert(0, d)
+    from trie_oracle import sample_labels
+    from vocab_diagrams import build_minimized_vocabulary_automaton
+
+    dfa = build_minimized_vocabulary_automaton(words)
+    lab = sample_labels(words, n_steps + burn, 0, seed, dfa)
+    rng = np.random.default_rng(seed)
+    w_id, pos_in_w, is_end, cur_w, prev_w = [], [], [], [], []
+    wi = 0
+    last_w = ""
+    while len(w_id) < n_steps + burn:
+        w = words[int(rng.integers(0, len(words)))]
+        L = len(w)
+        for i in range(L):
+            w_id.append(wi)
+            pos_in_w.append(i)
+            is_end.append(i == L - 1)
+            cur_w.append(w)
+            prev_w.append(last_w)
+        last_w = w
+        wi += 1
+    n_tot = n_steps + burn
+    return lab, np.array(w_id[:n_tot]), np.array(pos_in_w[:n_tot]), np.array(is_end[:n_tot]), np.array(cur_w[:n_tot]), np.array(prev_w[:n_tot])
+
+
 def build_meta(vocabs: list[dict]) -> tuple[list[dict], dict[int, dict]]:
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
     meta_list, oracles = [], {}
     for v in vocabs:
         words, chars = v["words"], v["chars"]

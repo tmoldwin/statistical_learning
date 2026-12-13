@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib")]
 
 import generate_fig2_fig3_clean as g23  # noqa: E402
-from generate_fig1_fig2_unified import OUT_FIG1 as SRC_FIG1_V3  # noqa: E402
+from generate_fig1_fig2_unified import SRC_FIG1, render_top_row_fig1  # noqa: E402
 
 OUT_FIG1_NEURIPS = REPO / "paper" / "figures" / "fig1_setup.jpg"
 
@@ -31,38 +31,38 @@ def render_panel_d(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Im
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.linewidth": 1.0})
     fig = plt.figure(figsize=(width_px / dpi, height_px / dpi), dpi=dpi, facecolor="white")
 
-    fig.text(0.014, 0.965, "D", fontsize=16.5, fontweight="bold", va="top")
+    fig.text(0.014, 0.965, "D", fontsize=19.0, fontweight="bold", va="top")
 
-    ax1 = fig.add_axes([0.072, 0.495, 0.845, 0.405])
-    ax2 = fig.add_axes([0.072, 0.115, 0.845, 0.345])
+    ax1 = fig.add_axes([0.072, 0.505, 0.840, 0.385])
+    ax2 = fig.add_axes([0.072, 0.125, 0.840, 0.345])
 
     ax1.set_title("Sequential stream activations and next-character predictions (trained RNN)",
-                  fontsize=11.8, fontweight="bold", pad=8)
+                  fontsize=14.0, fontweight="bold", pad=8)
     im1 = ax1.imshow(hs_seq[:, u_order_seq].T, aspect="auto", cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest")
-    ax1.set_ylabel("hidden units", fontsize=11.0)
+    ax1.set_ylabel("hidden units", fontsize=13.0)
     ax1.set_xticks([])
     ax1.set_yticks([0, 24, 49])
-    ax1.tick_params(axis="y", labelsize=9.8)
-    cb1 = fig.colorbar(im1, cax=fig.add_axes([0.927, 0.498, 0.014, 0.398]))
-    cb1.set_label("tanh", fontsize=9.8)
+    ax1.tick_params(axis="y", labelsize=11.5)
+    cb1 = fig.colorbar(im1, cax=fig.add_axes([0.922, 0.508, 0.014, 0.378]))
+    cb1.set_label("tanh", fontsize=11.5)
     cb1.set_ticks([-1, 0, 1])
-    cb1.ax.tick_params(labelsize=9.0)
+    cb1.ax.tick_params(labelsize=10.5)
 
     im2 = ax2.imshow(probs_seq.T, aspect="auto", cmap="viridis", vmin=0, vmax=1, interpolation="nearest")
     c2i = {c: i for i, c in enumerate(chars)}
     for t in range(len(lbl_seq["char"]) - 1):
-        ax2.scatter([t], [c2i[lbl_seq["char"][t + 1]]], s=22, color="#FF3B30", edgecolors="white", linewidths=0.45, zorder=5)
-    ax2.set_ylabel("P(next)", fontsize=11.0)
+        ax2.scatter([t], [c2i[lbl_seq["char"][t + 1]]], s=24, color="#FF3B30", edgecolors="white", linewidths=0.5, zorder=5)
+    ax2.set_ylabel("P(next)", fontsize=13.0)
     ax2.set_yticks(np.arange(len(chars)))
-    ax2.set_yticklabels(chars, fontsize=9.0, fontweight="bold")
+    ax2.set_yticklabels(chars, fontsize=11.5, fontweight="bold")
     ax2.set_xticks(np.arange(len(lbl_seq["char"])))
-    ax2.set_xticklabels(lbl_seq["char"], fontsize=11.0, fontweight="bold")
+    ax2.set_xticklabels(lbl_seq["char"], fontsize=13.0, fontweight="bold")
     for tick, st in zip(ax2.get_xticklabels(), lbl_seq["dfa"]):
         tick.set_color(state_to_color[st])
-    cb2 = fig.colorbar(im2, cax=fig.add_axes([0.927, 0.118, 0.014, 0.338]))
-    cb2.set_label("prob", fontsize=9.8)
+    cb2 = fig.colorbar(im2, cax=fig.add_axes([0.922, 0.128, 0.014, 0.338]))
+    cb2.set_label("prob", fontsize=11.5)
     cb2.set_ticks([0, 0.5, 1])
-    cb2.ax.tick_params(labelsize=9.0)
+    cb2.ax.tick_params(labelsize=10.5)
 
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
@@ -71,19 +71,55 @@ def render_panel_d(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Im
     return Image.open(buf).convert("RGB")
 
 
-def main() -> None:
-    D = g23.compute_shared_data()
-    top = Image.open(SRC_FIG1_V3).convert("RGB")
-    W, H = top.size
-    panel_d_h = int(round(0.41 * H))
-    panel_d = render_panel_d(D, W, panel_d_h, dpi=200)
+def _extract_panel_d_from_existing(path: Path, width_px: int) -> Image.Image:
+    """Fallback when model weights are not on disk: crop Panel D from existing fig1_setup.jpg."""
+    im = Image.open(path).convert("RGB")
+    arr = np.array(im.convert("L"))
+    row_nw = (arr < 245).mean(axis=1) > 0.002
+    # Find gaps >= 40 px of white rows; Panel D sits below the last wide white gap
+    h = len(row_nw)
+    y_start = max(0, h - 720)
+    white_run = 0
+    for y in range(h - 1, -1, -1):
+        if not row_nw[y]:
+            white_run += 1
+        else:
+            if white_run >= 40 and (h - y) >= 500:
+                y_start = y + white_run - 10
+                break
+            white_run = 0
+    # Find bottommost non-white row
+    nz = np.where(row_nw)[0]
+    y_end = min(h, int(nz[-1]) + 14) if len(nz) else h
+    crop = im.crop((0, max(0, y_start), im.width, y_end)).copy()
+    if crop.width != width_px:
+        new_h = int(round(crop.height * (width_px / crop.width)))
+        crop = crop.resize((width_px, new_h), Image.Resampling.LANCZOS)
+    return crop
 
-    gap = int(round(0.015 * H))
-    out = Image.new("RGB", (W, H + gap + panel_d.height), "white")
-    out.paste(top, (0, 0))
-    out.paste(panel_d, (0, H + gap))
+
+def main() -> None:
+    has_model = (g23.g3.DATA_DIR / "model_seed1.npz").exists()
+    D = g23.compute_shared_data() if has_model else None
+
+    src_bc = Image.open(SRC_FIG1).convert("RGB")
+    W = src_bc.width
+    panel_bc = src_bc.crop((0, 856, W, min(1815, src_bc.height)))
+
+    panel_a = render_top_row_fig1(D, width_px=W, height_px=960, dpi=200)
+    if D is not None:
+        panel_d = render_panel_d(D, W, 660, dpi=200)
+    else:
+        panel_d = _extract_panel_d_from_existing(OUT_FIG1_NEURIPS, W)
+
+    gap = 20
+    total_h = panel_a.height + gap + panel_bc.height + gap + panel_d.height
+    out = Image.new("RGB", (W, total_h), "white")
+    out.paste(panel_a, (0, 0))
+    out.paste(panel_bc, (0, panel_a.height + gap))
+    out.paste(panel_d, (0, panel_a.height + gap + panel_bc.height + gap))
     out.save(OUT_FIG1_NEURIPS, quality=95)
-    print(f"Saved {OUT_FIG1_NEURIPS} ({out.size})")
+    print(f"Saved {OUT_FIG1_NEURIPS} ({out.size}, model_live={has_model})")
 
 
 if __name__ == "__main__":

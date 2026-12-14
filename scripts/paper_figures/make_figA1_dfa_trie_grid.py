@@ -69,8 +69,8 @@ def main():
     DF, TR = sorted(set(dfa.astype(int))), sorted(set(trie.astype(int)))
 
     plt.rcParams.update(RC)
-    fig = plt.figure(figsize=(10.8, 8.2), facecolor="white", layout="constrained")
-    sf = fig.subfigures(2, 1, height_ratios=[1, 2], hspace=0.02)
+    fig = plt.figure(figsize=(15.2, 11.4), facecolor="white", layout="constrained")
+    sf = fig.subfigures(2, 1, height_ratios=[1, 2], hspace=0.04)
     axs = sf[0].subplots(1, 4)
     dax = sf[1].subplots(2, 4)
     from matplotlib.colors import Normalize
@@ -92,7 +92,7 @@ def main():
                     xs.append(tv); ms_.append(y[s].mean()); ses.append(y[s].std() / np.sqrt(s.sum()))
             ax.errorbar(xs, ms_, ses, fmt="-s", color=col, lw=1.6, ms=3.5, capsize=1.5, elinewidth=0.8)
         ax.set_xlabel("trie size"); ax.set_ylabel(ylab); ax.grid(True, alpha=0.22)
-        ax.set_title(f"{title}{chr(10)}β_DFA = {bd:+.2f},  β_trie = {bt:+.2f},  R² = {r2:.2f}", fontsize=10.2)
+        ax.set_title(f"{title}{chr(10)}β_DFA={bd:+.2f}, β_trie={bt:+.2f}, R²={r2:.2f}", fontsize=9.6)
         if c == 3:
             c2 = fig.colorbar(plt.cm.ScalarMappable(norm=dnorm, cmap=dcm), ax=ax, fraction=0.046, pad=0.03)
             c2.set_label("minimal DFA states", fontsize=10.0); c2.ax.tick_params(labelsize=9.0)

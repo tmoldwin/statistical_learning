@@ -94,12 +94,12 @@ def main() -> None:
         "axes.spines.right": False,
     })
 
-    fig = plt.figure(figsize=(8.6, 7.2), facecolor="white")
+    fig = plt.figure(figsize=(10.4, 11.4), facecolor="white")
     outer = gridspec.GridSpec(
         3, 2,
-        height_ratios=[1.22, 0.92, 0.86],
-        left=0.088, right=0.945, top=0.955, bottom=0.075,
-        wspace=0.38, hspace=0.42,
+        height_ratios=[1.16, 1.28, 0.88],
+        left=0.085, right=0.945, top=0.96, bottom=0.06,
+        wspace=0.38, hspace=0.35,
     )
 
     # ---- Panel A (Row 0, Col 0): Prefix-condensed activations (top) & P(next) (bottom) ----
@@ -120,9 +120,9 @@ def main() -> None:
     imA2 = axA2.imshow(cond_p[p_order].T, aspect="auto", cmap="viridis", vmin=0, vmax=1, interpolation="nearest")
     axA2.set_ylabel("P(next)", fontsize=10.2)
     axA2.set_yticks(np.arange(len(chars)))
-    axA2.set_yticklabels(chars, fontsize=8.6, fontweight="bold")
+    axA2.set_yticklabels(chars, fontsize=8.0, fontweight="bold")
     axA2.set_xticks(np.arange(len(ord_p)))
-    axA2.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.4, fontweight="bold")
+    axA2.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=7.8, fontweight="bold")
     for tk, st in zip(axA2.get_xticklabels(), ord_st):
         tk.set_color(state_to_color[st])
 
@@ -148,9 +148,9 @@ def main() -> None:
     C_mat = np.corrcoef(cond_h[p_order])
     imB = axB.imshow(C_mat, cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest", aspect="auto")
     axB.set_xticks(np.arange(len(ord_p)))
-    axB.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=8.4, fontweight="bold")
+    axB.set_xticklabels(ord_p, rotation=52, ha="right", fontsize=7.8, fontweight="bold")
     axB.set_yticks(np.arange(len(ord_p)))
-    axB.set_yticklabels(ord_p, fontsize=8.4, fontweight="bold")
+    axB.set_yticklabels(ord_p, fontsize=7.8, fontweight="bold")
     for tk, st in zip(axB.get_xticklabels(), ord_st):
         tk.set_color(state_to_color[st])
     for tk, st in zip(axB.get_yticklabels(), ord_st):
@@ -174,8 +174,8 @@ def main() -> None:
     ylim = (y_min - 0.25 * (y_max - y_min), y_max + 0.25 * (y_max - y_min))
     anchors_norm = np.column_stack([(pts[:, 0] - xlim[0]) / (xlim[1] - xlim[0]),
                                     (pts[:, 1] - ylim[0]) / (ylim[1] - ylim[0])])
-    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.052, box_h=0.135, n_iters=900)
-    lbl_norm = repel_from_markers(lbl_norm, anchors_norm, uniq_p)
+    lbl_norm = g23.g3.place_flier_labels(anchors_norm, uniq_p, char_w=0.052, box_h=0.125, n_iters=900)
+    lbl_norm = repel_from_markers(lbl_norm, anchors_norm, uniq_p, box_h=0.125)
     lbl_xy = np.column_stack([xlim[0] + lbl_norm[:, 0] * (xlim[1] - xlim[0]),
                               ylim[0] + lbl_norm[:, 1] * (ylim[1] - ylim[0])])
     word_set = set(g23.g3.WORDS)
@@ -234,7 +234,7 @@ def main() -> None:
     spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
     sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
     # Place inset cleanly in empty bottom-right quadrant below all arrows (zero overlap)
-    ax_in = axD.inset_axes([0.71, 0.09, 0.26, 0.22])
+    ax_in = axD.inset_axes([0.69, 0.08, 0.28, 0.22])
     ax_in.set_facecolor("white")
     ax_in.patch.set_alpha(0.98)
     ax_in.set_zorder(10)
@@ -248,7 +248,7 @@ def main() -> None:
     axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.2)
     axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.2)
     axD.tick_params(labelsize=9.2)
-    axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 2.6, ylim[1] + 2.2); axD.grid(True, linestyle=":", alpha=0.28)
+    axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 2.0, ylim[1] + 1.8); axD.grid(True, linestyle=":", alpha=0.28)
     axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.2, label=w) for w in g23.g3.WORDS],
                loc="upper center", ncol=4, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=8.0,
                handlelength=1.1, columnspacing=0.7, borderpad=0.32)
@@ -330,9 +330,9 @@ def main() -> None:
             axE.text(i + bw / 2, b_val + 0.014, stars_wb, ha="center", va="bottom", fontsize=8.0,
                      fontweight="bold", color="#555555")
     axE.set_xticks(range(len(bars))); axE.set_xticklabels([b[0] for b in bars], fontsize=8.4)
-    axE.set_ylabel(r"per-unit RMS distance $\|\mathbf{h}_i - \mathbf{h}_j\|_2/\sqrt{H}$", fontsize=9.6)
+    axE.set_ylabel("per-unit RMS distance", fontsize=10.0)
     axE.tick_params(axis="y", labelsize=9.2)
-    axE.set_ylim(0.0, 1.02); axE.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8]); axE.grid(True, axis="y", alpha=0.22)
+    axE.set_ylim(0.0, 1.08); axE.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8]); axE.grid(True, axis="y", alpha=0.22)
     axE.set_title("Single-timestep population distance", fontsize=11.2, fontweight="bold", pad=7)
     axE.legend(handles=[
         Patch(facecolor="#444444", alpha=0.90, edgecolor="#222222", label="within"),
@@ -397,9 +397,9 @@ def main() -> None:
                          fontweight="bold", color="#222222")
 
     axF.set_xticks(range(len(bar_targets))); axF.set_xticklabels([b[0] for b in bar_targets], fontsize=8.4)
-    axF.set_ylabel("linear decoding (chance-corr.)", fontsize=10.2)
+    axF.set_ylabel("linear decoding (chance-corr.)", fontsize=10.0)
     axF.tick_params(axis="y", labelsize=9.2)
-    axF.set_ylim(0.0, 1.28); axF.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0]); axF.grid(True, axis="y", alpha=0.22)
+    axF.set_ylim(0.0, 1.32); axF.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0]); axF.grid(True, axis="y", alpha=0.22)
     axF.set_title("Linear decoding (full hidden state)", fontsize=11.2, fontweight="bold", pad=7)
     axF.legend(handles=[
         Patch(facecolor="#444444", alpha=0.90, edgecolor="#222222", label="network (LDA)"),

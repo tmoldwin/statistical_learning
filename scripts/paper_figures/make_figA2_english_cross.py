@@ -207,7 +207,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
          ["#FF7F0E", "#1F77B4", "#9467BD"]),
     ]
 
-    fig, axs = plt.subplots(2, 4, figsize=(9.8, 4.9), facecolor="white")
+    fig, axs = plt.subplots(2, 4, figsize=(14.4, 7.2), facecolor="white")
 
     for r, (arm_title, vlist, cols) in enumerate(arms):
         tmax = max(max(d["metric_iters"]) for d in subH if d["vocab"] in vlist)
@@ -229,8 +229,8 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
         ax0.set_xlim(0, tmax); ax0.set_ylim(-0.02, 1.03); ax0.grid(True, alpha=0.22)
         ax0.set_ylabel("word accuracy (free gen.)")
         ax0.legend(frameon=True, facecolor="white", edgecolor="#DDD", fontsize=8.0, loc="upper left")
-        ax0.text(-0.34, 0.5, arm_title.replace(" (", "\n("), transform=ax0.transAxes, rotation=90,
-                 ha="center", va="center", fontsize=9.8, fontweight="bold")
+        ax0.text(-0.40, 0.5, arm_title.replace(" (", "\n("), transform=ax0.transAxes, rotation=90,
+                 ha="center", va="center", fontsize=10.0, fontweight="bold")
         if r == 0: ax0.set_title("A. Learning curves", fontweight="bold")
         if r == 1: ax0.set_xlabel("training iteration")
 
@@ -291,7 +291,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
         if r == 1: ax3.set_xlabel("top-k PCs")
 
     fig.suptitle(f"Controlled Real-English Cross: Minimal DFA vs. Trie Scaling (H = {H_plot}, 5 seeds)", fontsize=12.0, fontweight="bold", y=0.99)
-    fig.subplots_adjust(left=0.10, right=0.99, top=0.89, bottom=0.12, wspace=0.35, hspace=0.36)
+    fig.subplots_adjust(left=0.11, right=0.99, top=0.89, bottom=0.11, wspace=0.38, hspace=0.36)
     out = REPO / ("paper/figures/figA2_english_cross.jpg" if H_plot == 100 else f"paper/figures/archive/compare/fig_dfa_vs_trie_cross_h{H_plot}.jpg")
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", out)
@@ -334,7 +334,7 @@ def plot_summary(res: list[dict]) -> None:
         Line2D([0], [0], color="#444444", lw=2.0, ls="--", marker="s", alpha=0.75, label="H = 32"),
     ], loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.06), fontsize=8.8)
     fig.subplots_adjust(left=0.06, right=0.99, top=0.88, bottom=0.22, wspace=0.28)
-    out = REPO / "paper/figures/compare/fig_dfa_vs_trie_cross_summary.jpg"
+    out = REPO / "paper/figures/archive/compare/fig_dfa_vs_trie_cross_summary.jpg"
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", out)
 

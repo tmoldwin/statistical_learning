@@ -365,8 +365,13 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_title("Dimensionality (d90)", fontsize=11.8, fontweight="bold"); label(ax, "B", x=-0.2)
     heat_inset(fig, ax, d, make_grid(d, lambda r: F(r, "d90")), "cividis", [0.14, 0.62, 0.28, 0.28], cbar_label="d90")
     ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=True); ax.set_ylabel("single-unit SI, trained − untrained")
-    ax.set_ylim(-0.1, 0.1); ax.axhline(0, color="#777", lw=1)
-    ax.set_title("No selectivity gained", fontsize=11.8, fontweight="bold"); label(ax, "C", x=-0.2)
+    if DALE:
+        ax.axhline(0, color="#777", lw=1)
+        ax.set_title("Selectivity gained in training", fontsize=11.8, fontweight="bold")
+    else:
+        ax.set_ylim(-0.1, 0.1); ax.axhline(0, color="#777", lw=1)
+        ax.set_title("No selectivity gained", fontsize=11.8, fontweight="bold")
+    label(ax, "C", x=-0.2)
     a1[0].text(0.02, 0.98, "red dashed: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=11.0, fontweight="bold", color=DIAG)
 
     ax = a3r[1]
@@ -396,7 +401,9 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
 
     ax = a1[3]; h_curves(ax, A, diff_f, fig=fig, cbar=False)
     ax.axhline(0.0, color="#666666", ls=":", lw=1.0, alpha=0.8)
-    ax.set_ylim(-0.08, 1.42); ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
+    if not DALE:
+        ax.set_ylim(-0.08, 1.42)
+    ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
     ax.set_title("Between − within distance", fontsize=11.8, fontweight="bold"); label(ax, "D", x=-0.2)
 
     tkp = RICH / "topk_dfa.json"
@@ -781,13 +788,19 @@ def fig4_lookback(d, dfa_row=48, h_tight=16, h_ample=100):
     traj_panel(r1[0], h_tight, "A")
     traj_panel(r1[1], h_ample, "B")
     h1, l1 = r1[0].get_legend_handles_labels()
+    if not h1:
+        h1, l1 = r1[1].get_legend_handles_labels()
     h1 = h1 + [Line2D([0], [0], color="#E07B00", ls=":", lw=2), Line2D([0], [0], color="#777", ls="--", lw=1.2)]
     l1 = l1 + ["val CE (right axis, inv.)", "DFA-only oracle (same colour)"]
     # 5 columns x 2 rows (column-major fill): row 1 = [minimal DFA, prefix, word acc, val CE, oracle], row 2 = [1, 2, 3, 4 back]
     # h1 indices: 0=DFA, 1=trie, 2=1b, 3=2b, 4=3b, 5=4b, 6=word_acc, 7=val_CE, 8=oracle
-    order = [0, 2, 1, 3, 6, 4, 7, 5, 8]
-    sf[0].legend([h1[i] for i in order], [l1[i] for i in order], loc="outside upper center",
-                 ncol=5, frameon=False, fontsize=9.3, handlelength=1.6, columnspacing=1.1, borderaxespad=0.25)
+    if len(h1) == 9:
+        order = [0, 2, 1, 3, 6, 4, 7, 5, 8]
+        sf[0].legend([h1[i] for i in order], [l1[i] for i in order], loc="outside upper center",
+                     ncol=5, frameon=False, fontsize=9.3, handlelength=1.6, columnspacing=1.1, borderaxespad=0.25)
+    else:
+        sf[0].legend(h1, l1, loc="outside upper center",
+                     ncol=5, frameon=False, fontsize=9.3, handlelength=1.6, columnspacing=1.1, borderaxespad=0.25)
 
     if d.get("live_note"):
         fig.text(0.995, -0.004, d["live_note"], ha="right", va="top", fontsize=8, color="#C00")

@@ -51,7 +51,12 @@ def eval_job(job: tuple) -> tuple[str, dict]:
             X[t - BURN] = h
 
     Xc = X - X.mean(0, keepdims=True)
-    _, _, Vt = np.linalg.svd(Xc, full_matrices=False)
+    if not np.isfinite(Xc).all():
+        return key, {"acc": [float("nan")] * len(KS), "k90": None}
+    try:
+        _, _, Vt = np.linalg.svd(Xc, full_matrices=False)
+    except np.linalg.LinAlgError:
+        return key, {"acc": [float("nan")] * len(KS), "k90": None}
     Z = Xc @ Vt.T
 
     memo: dict[int, float] = {}

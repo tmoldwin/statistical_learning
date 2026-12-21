@@ -19,3 +19,6 @@ paper/draft_build.pdf
 *.tar.gz
 h500_checkpoints.tar.gz
 
+
+# Downloaded reference PDFs (copyrighted, large)
+paper/neurips/citation_pdfs/

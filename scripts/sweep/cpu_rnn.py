@@ -46,10 +46,15 @@ def _probs(Why, by, h, p):
 
 
 @njit(cache=True, fastmath={"contract", "reassoc", "nsz"})
-def train(Wxh, Whh, Why, bh, by, h0, stream, lr, start, n_steps, T, n_exc):
-    """Run n_steps SGD steps in place; h0 is the carried hidden state."""
+def train(Wxh, Whh, Why, bh, by, h0, stream, lr, start, n_steps, T, n_exc, relu=False):
+    """Run n_steps SGD steps in place; h0 is the carried hidden state.
+
+    Set ``relu=True`` for ReLU nonlinearity; set ``n_exc > 0`` to project onto Dale's-law
+    sign constraints after each step (n_exc = 0 leaves weights unconstrained).
+    """
     H, V = Wxh.shape
-    relu = n_exc > 0
+    dale = n_exc > 0
+    relu = relu or dale
     f = np.float32
     hs = np.zeros((T + 1, H), f)
     ps = np.zeros((T, V), f)
@@ -99,7 +104,7 @@ def train(Wxh, Whh, Why, bh, by, h0, stream, lr, start, n_steps, T, n_exc):
             by[k] -= lr * min(max(dby[k], -clip), clip)
             for j in range(H):
                 Why[k, j] -= lr * min(max(dhy[k, j], -clip), clip)
-        if relu:                                      # projection onto the Dale constraints
+        if dale:                                      # projection onto the Dale constraints
             for i in range(H):
                 for k in range(V):
                     Wxh[i, k] = max(Wxh[i, k], f(0.0))

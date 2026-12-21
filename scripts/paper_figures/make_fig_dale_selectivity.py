@@ -159,8 +159,8 @@ def main() -> None:
     for idx, (tk, lbl, col) in enumerate(TARGETS):
         de = np.array([r[f"{tk}_e_1"] - r[f"{tk}_e_0"] for r in rows], float)
         di = np.array([r[f"{tk}_i_1"] - r[f"{tk}_i_0"] for r in rows], float)
-        ax.bar(idx - bw / 2, np.nanmean(de), width=bw, color="#2B8CBE", alpha=0.90, edgecolor="#222", lw=0.7)
-        ax.bar(idx + bw / 2, np.nanmean(di), width=bw, color="#E34A33", alpha=0.85, edgecolor="#222", lw=0.7)
+        ax.bar(idx - bw / 2, np.nanmean(de), width=bw, color="#D62728", alpha=0.90, edgecolor="#222", lw=0.7)
+        ax.bar(idx + bw / 2, np.nanmean(di), width=bw, color="#2B8CBE", alpha=0.85, edgecolor="#222", lw=0.7)
         ax.errorbar(idx - bw / 2, np.nanmean(de), np.nanstd(de) / np.sqrt(np.isfinite(de).sum()), color="#222", capsize=2, lw=1)
         ax.errorbar(idx + bw / 2, np.nanmean(di), np.nanstd(di) / np.sqrt(np.isfinite(di).sum()), color="#222", capsize=2, lw=1)
     ax.axhline(0, color="#555", lw=0.9)
@@ -168,8 +168,8 @@ def main() -> None:
     ax.set_ylabel("ΔSI  (trained − untrained)"); ax.grid(True, axis="y", alpha=0.22)
     ax.set_title("B. Selectivity gain: E (80%) vs. I (20%) units", fontweight="bold")
     ax.legend(handles=[
-        Patch(facecolor="#2B8CBE", alpha=0.90, edgecolor="#222", label="E units (readout)"),
-        Patch(facecolor="#E34A33", alpha=0.85, edgecolor="#222", label="I units (hidden)"),
+        Patch(facecolor="#D62728", alpha=0.90, edgecolor="#222", label="E units (readout)"),
+        Patch(facecolor="#2B8CBE", alpha=0.85, edgecolor="#222", label="I units (hidden)"),
     ], frameon=False, loc="upper right", fontsize=9.0)
 
     # C: DFA-state ΔSI vs minimal DFA size (E vs I)
@@ -185,8 +185,8 @@ def main() -> None:
             bx.append(0.5 * (a + b))
             me.append(np.nanmean(de_dfa[m])); se_e.append(np.nanstd(de_dfa[m]) / np.sqrt(m.sum()))
             mi.append(np.nanmean(di_dfa[m])); se_i.append(np.nanstd(di_dfa[m]) / np.sqrt(np.isfinite(di_dfa[m]).sum()))
-    ax.errorbar(bx, me, se_e, fmt="-o", color="#2B8CBE", lw=2.0, ms=5, capsize=2.5, label="E units")
-    ax.errorbar(bx, mi, se_i, fmt="-s", color="#E34A33", lw=2.0, ms=5, capsize=2.5, label="I units")
+    ax.errorbar(bx, me, se_e, fmt="-o", color="#D62728", lw=2.0, ms=5, capsize=2.5, label="E units")
+    ax.errorbar(bx, mi, se_i, fmt="-s", color="#2B8CBE", lw=2.0, ms=5, capsize=2.5, label="I units")
     ax.axhline(0, color="#555", lw=0.9, ls="--")
     ax.set_xlabel("minimal DFA states"); ax.set_ylabel("DFA ΔSI  (trained − untrained)")
     ax.set_title("C. DFA selectivity gain vs. task complexity", fontweight="bold")

@@ -50,13 +50,10 @@ def recurrent_pre_activation(
 
 
 def make_dale_signs(hidden_size: int, e_fraction: float) -> np.ndarray:
-    """Per-unit sign: +1 for units 0..n_E-1, -1 for the rest. Needs at least one of each."""
+    """Per-unit sign: +1 for units 0..n_E-1, -1 for the rest (0.0 <= e_fraction <= 1.0)."""
+    if not 0.0 <= e_fraction <= 1.0:
+        raise ValueError(f"e_fraction must be in [0, 1]; got {e_fraction}")
     n_exc = int(round(hidden_size * e_fraction))
-    if not 0 < n_exc < hidden_size:
-        raise ValueError(
-            f"Dale's law needs both E and I units; got {n_exc} E of {hidden_size} "
-            f"(e_fraction={e_fraction})"
-        )
     signs = np.full(hidden_size, -1.0)
     signs[:n_exc] = 1.0
     return signs
@@ -125,7 +122,10 @@ def init_dale_weights(
     inhibition onto every unit cancel at initialization (for equal E and I rates).
     """
     exc = np.asarray(dale_sign) > 0
-    column_gain = np.where(exc, 1.0, -exc.sum() / (~exc).sum())
+    n_exc = int(exc.sum())
+    n_inh = int((~exc).sum())
+    inh_gain = -n_exc / n_inh if (n_exc > 0 and n_inh > 0) else -1.0
+    column_gain = np.where(exc, 1.0, inh_gain)
     weights_input_to_hidden = np.abs(rng.standard_normal((hidden_size, vocab_size))) * scale
     weights_hidden_to_hidden = (
         np.abs(rng.standard_normal((hidden_size, hidden_size))) * scale * column_gain

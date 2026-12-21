@@ -6,7 +6,7 @@ Layout (3 rows x 2 cols, large axis labels for 5.5in NeurIPS column):
   A (row 0, col 0): Prefix-condensed hidden activations & P(next) (23 prefixes)
   B (row 0, col 1): 23x23 prefix-by-prefix Pearson correlation matrix
   C (row 1, col 0): 2D PCA surface geometry (colored by minimal DFA)
-  D (row 1, col 1): Closed-loop word trajectories in the same PCA plane (+ inset)
+  D (row 1, col 1): Closed-loop word trajectories in the same PCA plane
   E (row 2, col 0): Single-timestep cosine similarity (prefix vs. minimal DFA)
   F (row 2, col 1): Linear decoding (top-k PCs vs. random k units + DFA oracle)
 """
@@ -29,11 +29,8 @@ sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib")]
 
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from generate_fig3_v6_with_trajs import (  # noqa: E402
-    COL_DFA,
-    COL_TRIE,
     closed_loop_rollout_words,
     parse_word_spans,
-    trajectory_cosine_same_diff,
 )
 from trie_oracle import empirical_oracle_cc, sample_labels  # noqa: E402
 
@@ -226,29 +223,16 @@ def main() -> None:
                 arrowprops=dict(arrowstyle="-|>", color=col_w, lw=2.0, alpha=0.90, mutation_scale=15),
                 zorder=3,
             )
-
-    end_idx = [i1 - 1 for _, (_, i1, _) in chosen_spans]
-    axD.scatter(pts_cl[end_idx, 0], pts_cl[end_idx, 1], s=42, color="#004D40", edgecolors="white", lw=0.6, zorder=5)
-
-    hs_cl_long, stream_long = closed_loop_rollout_words(npz, n_steps=600, burn=80, seed=19)
-    spans_long = parse_word_spans(stream_long, list(g23.g3.WORDS))
-    sm, ss, dm, ds = trajectory_cosine_same_diff(hs_cl_long, spans_long)
-    # Place inset cleanly in empty bottom-right quadrant below all arrows (zero overlap)
-    ax_in = axD.inset_axes([0.69, 0.08, 0.28, 0.22])
-    ax_in.set_facecolor("white")
-    ax_in.patch.set_alpha(0.98)
-    ax_in.set_zorder(10)
-    ax_in.bar([0, 1], [sm, dm], yerr=[ss, ds], color=[COL_DFA, "#888888"], width=0.56, capsize=2.2, edgecolor="#222", lw=0.6)
-    ax_in.set_xticks([0, 1]); ax_in.set_xticklabels(["same", "diff"], fontsize=8.0)
-    ax_in.set_ylim(0, 1.18); ax_in.set_yticks([0, 1.0]); ax_in.tick_params(axis="y", labelsize=7.8)
-    ax_in.set_title("traj. cos", fontsize=8.2, pad=1.8, fontweight="bold")
-    ax_in.spines["top"].set_visible(False); ax_in.spines["right"].set_visible(False)
+        axD.scatter(pts_cl[i0, 0], pts_cl[i0, 1], s=50, marker="o", color=col_w,
+                    edgecolors="#222", lw=0.7, zorder=5)
+        axD.scatter(pts_cl[i1 - 1, 0], pts_cl[i1 - 1, 1], s=135, marker="*", color=col_w,
+                    edgecolors="#222", lw=0.6, zorder=6)
 
     axD.set_title("Closed-loop word trajectories", fontsize=11.2, fontweight="bold", pad=7)
     axD.set_xlabel(f"PC1 ({evr[0]:.1f}%)", fontsize=10.2)
     axD.set_ylabel(f"PC2 ({evr[1]:.1f}%)", fontsize=10.2)
     axD.tick_params(labelsize=9.2)
-    axD.set_xlim(xlim); axD.set_ylim(ylim[0] - 2.0, ylim[1] + 1.8); axD.grid(True, linestyle=":", alpha=0.28)
+    axD.set_xlim(xlim); axD.set_ylim(ylim); axD.grid(True, linestyle=":", alpha=0.28)
     axD.legend(handles=[Line2D([0], [0], color=word_colors[w], lw=2.2, label=w) for w in g23.g3.WORDS],
                loc="upper center", ncol=4, frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD", fontsize=8.0,
                handlelength=1.1, columnspacing=0.7, borderpad=0.32)

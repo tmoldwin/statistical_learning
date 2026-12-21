@@ -28,8 +28,9 @@ from sklearn.model_selection import StratifiedKFold
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 REPO = Path(__file__).resolve().parents[2]
-ROOT = REPO / "experiments" / "dfa_vs_trie_cross_sgd_ns"
 sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib"), str(REPO / "scripts" / "sweep" / "dfa_vs_trie_cross")]
+from rnn.variant import act, EXP, FIGS  # noqa: E402
+ROOT = EXP / "dfa_vs_trie_cross_sgd_ns"
 
 from trie_oracle import sample_labels  # noqa: E402
 from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
@@ -53,7 +54,7 @@ def rollout(Wxh, Whh, bh, xi):
     h = np.zeros(H)
     hs = np.empty((len(xi), H))
     for t, c in enumerate(xi):
-        h = np.tanh(Wxh[:, c] + Whh @ h + bh)
+        h = act(Wxh[:, c] + Whh @ h + bh)
         hs[t] = h
     return hs
 
@@ -292,7 +293,7 @@ def plot_main(res: list[dict], H_plot: int = 100) -> None:
 
     fig.suptitle(f"Controlled Real-English Cross: Minimal DFA vs. Trie Scaling (H = {H_plot}, 5 seeds)", fontsize=12.0, fontweight="bold", y=0.99)
     fig.subplots_adjust(left=0.11, right=0.99, top=0.89, bottom=0.11, wspace=0.38, hspace=0.36)
-    out = REPO / ("paper/figures/figA2_english_cross.jpg" if H_plot == 100 else f"paper/figures/archive/compare/fig_dfa_vs_trie_cross_h{H_plot}.jpg")
+    out = FIGS / ("figA2_english_cross.jpg" if H_plot == 100 else f"archive/compare/fig_dfa_vs_trie_cross_h{H_plot}.jpg")
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", out)
 
@@ -334,7 +335,7 @@ def plot_summary(res: list[dict]) -> None:
         Line2D([0], [0], color="#444444", lw=2.0, ls="--", marker="s", alpha=0.75, label="H = 32"),
     ], loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.06), fontsize=8.8)
     fig.subplots_adjust(left=0.06, right=0.99, top=0.88, bottom=0.22, wspace=0.28)
-    out = REPO / "paper/figures/archive/compare/fig_dfa_vs_trie_cross_summary.jpg"
+    out = FIGS / "archive/compare/fig_dfa_vs_trie_cross_summary.jpg"
     fig.savefig(out, dpi=200, bbox_inches="tight", pad_inches=0.14, pil_kwargs={"quality": 95})
     print("Saved", out)
 

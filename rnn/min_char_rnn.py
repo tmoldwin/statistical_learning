@@ -45,7 +45,8 @@ from rnn.rnn_dyn import (
     init_dale_weights,
     recurrent_pre_activation,
     rnn_hidden_step,
-    sample_dale_signs,
+    make_dale_signs,
+    project_dale_weights,
     sgd_step,
     stable_softmax,
 )
@@ -69,13 +70,16 @@ parser.add_argument('--model', default='model.npz',
 parser.add_argument('--hidden-size', type=int, default=2,
                     help='number of recurrent units (default: 2)')
 parser.add_argument('--dale', action='store_true',
-                    help="enforce Dale's law on outgoing synapses (+/- per neuron)")
+                    help="Dale's law: ReLU rates, excitatory input, signed recurrent "
+                         "columns, E-only excitatory readout")
+parser.add_argument('--activation', choices=['tanh', 'relu'], default=None,
+                    help='hidden nonlinearity (default: tanh; --dale requires relu)')
 parser.add_argument('--e-fraction', type=float, default=0.8,
                     help='fraction of excitatory neurons when --dale (default: 0.8)')
 parser.add_argument('--sequence-length', type=int, default=25,
                     help='BPTT window length in characters (default: 25)')
 parser.add_argument('--learning-rate', type=float, default=None,
-                    help='optimizer step size (default: 0.1 adagrad tanh, 0.025 Dale, 0.01 sgd, 0.003 adam)')
+                    help='optimizer step size (default: 0.1 adagrad, 0.01 sgd, 0.003 adam)')
 parser.add_argument('--optimizer', choices=['adagrad', 'sgd', 'adam'], default='adagrad',
                     help='parameter optimizer (default: adagrad)')
 parser.add_argument('--exp', default=None,
@@ -139,8 +143,10 @@ elif optimizer == 'adam':
 elif optimizer == 'sgd':
     learning_rate = 1e-2
 else:
-    learning_rate = 2.5e-2 if dale_law else 1e-1
-use_relu = dale_law        # Dale's law: nonnegative activity, fixed outgoing sign
+    learning_rate = 1e-1
+if dale_law and args.activation == 'tanh':
+    parser.error("--dale needs nonnegative rates; use --activation relu")
+use_relu = dale_law or args.activation == 'relu'
 e_fraction = float(args.e_fraction)
 if args.noise_std is not None:
     timestep_noise_std = float(args.noise_std)
@@ -187,13 +193,11 @@ init_rng = np.random.default_rng(args.seed)
 # ----- model parameters -------------------------------------------------------
 dale_sign = None
 if dale_law:
-    dale_sign = sample_dale_signs(hidden_size, e_fraction, init_rng)
-    # Smaller hidden layers need slightly larger init to escape the uniform regime.
-    dale_init_scale = 0.01 if hidden_size <= 32 else 0.005
+    dale_sign = make_dale_signs(hidden_size, e_fraction)
     (weights_input_to_hidden,
      weights_hidden_to_hidden,
      weights_hidden_to_output) = init_dale_weights(
-        hidden_size, vocab_size, dale_sign, scale=dale_init_scale, rng=init_rng,
+        hidden_size, vocab_size, dale_sign, rng=init_rng,
     )
     n_exc = int(np.sum(dale_sign > 0))
     exc_range = f"h0..h{n_exc - 1}" if n_exc > 0 else "(none)"
@@ -913,25 +917,25 @@ while iteration < max_iterations:
     print('iter %d, loss: %f' % (iteration, smooth_loss))
 
   # ----- Optimizer parameter update ------------------------------------------
-  effective_lr = learning_rate
-  if dale_law and iteration > 0:
-      effective_lr = learning_rate * (0.9998 ** (iteration / 100.0))
   _param_specs = [
-      (weights_input_to_hidden, grad_weights_input_to_hidden, m_weights_input_to_hidden, mem_weights_input_to_hidden, dale_sign if dale_law else None, "row"),
-      (weights_hidden_to_hidden, grad_weights_hidden_to_hidden, m_weights_hidden_to_hidden, mem_weights_hidden_to_hidden, dale_sign if dale_law else None, "col"),
-      (weights_hidden_to_output, grad_weights_hidden_to_output, m_weights_hidden_to_output, mem_weights_hidden_to_output, dale_sign if dale_law else None, "col"),
-      (bias_hidden, grad_bias_hidden, m_bias_hidden, mem_bias_hidden, None, "col"),
-      (bias_output, grad_bias_output, m_bias_output, mem_bias_output, None, "col"),
+      (weights_input_to_hidden, grad_weights_input_to_hidden, m_weights_input_to_hidden, mem_weights_input_to_hidden),
+      (weights_hidden_to_hidden, grad_weights_hidden_to_hidden, m_weights_hidden_to_hidden, mem_weights_hidden_to_hidden),
+      (weights_hidden_to_output, grad_weights_hidden_to_output, m_weights_hidden_to_output, mem_weights_hidden_to_output),
+      (bias_hidden, grad_bias_hidden, m_bias_hidden, mem_bias_hidden),
+      (bias_output, grad_bias_output, m_bias_output, mem_bias_output),
   ]
-  if optimizer == 'sgd':
-      for p_arr, g_arr, _, _, d_sign, d_axis in _param_specs:
-          sgd_step(p_arr, g_arr, effective_lr, dale_sign=d_sign, dale_axis=d_axis)
-  elif optimizer == 'adam':
-      for p_arr, g_arr, m_arr, v_arr, d_sign, d_axis in _param_specs:
-          adam_step(p_arr, g_arr, m_arr, v_arr, iteration + 1, effective_lr, dale_sign=d_sign, dale_axis=d_axis)
-  else:
-      for p_arr, g_arr, _, mem_arr, d_sign, d_axis in _param_specs:
-          adagrad_step(p_arr, g_arr, mem_arr, effective_lr, dale_sign=d_sign, dale_axis=d_axis)
+  # mem_* doubles as Adagrad's accumulator and Adam's second moment.
+  for p_arr, g_arr, m_arr, mem_arr in _param_specs:
+      if optimizer == 'sgd':
+          sgd_step(p_arr, g_arr, learning_rate)
+      elif optimizer == 'adam':
+          adam_step(p_arr, g_arr, m_arr, mem_arr, iteration + 1, learning_rate)
+      else:
+          adagrad_step(p_arr, g_arr, mem_arr, learning_rate)
+  if dale_law:
+      project_dale_weights(
+          weights_input_to_hidden, weights_hidden_to_hidden, weights_hidden_to_output, dale_sign,
+      )
 
   data_pointer += sequence_length
   iteration += 1

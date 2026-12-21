@@ -1,11 +1,19 @@
-"""Shared RNN dynamics: activations and Dale's-law weight constraints."""
+"""Shared RNN dynamics: activations and Dale's-law weight constraints.
+
+Dale's law here means each hidden unit is excitatory (E) or inhibitory (I) for life:
+  rates    h >= 0 (ReLU), so a synapse's effect always has the sign of its weight
+  W_xh     >= 0 everywhere: feedforward input is excitatory, onto E and I units alike
+  W_hh     column j >= 0 if unit j is E, <= 0 if unit j is I
+  W_ho     >= 0 from E units, exactly 0 from I units (inhibition is local)
+Biases are unconstrained. Training is projected gradient descent: take an ordinary
+optimizer step, then set every wrong-signed weight to 0 (``project_dale_weights``).
+"""
 
 from __future__ import annotations
 
 import numpy as np
 
 PRE_ACTIVATION_CLIP = 50.0
-DEFAULT_DALE_SOFT_EPS = 0.02
 
 
 def hidden_activation(pre_activation: np.ndarray, *, use_relu: bool) -> np.ndarray:
@@ -23,7 +31,7 @@ def hidden_activation_backward(
     use_relu: bool,
 ) -> np.ndarray:
     if use_relu:
-        return grad_hidden * (pre_activation > 0)
+        return grad_hidden * ((pre_activation > 0) & (pre_activation < PRE_ACTIVATION_CLIP))
     return grad_hidden * (1.0 - hidden_state * hidden_state)
 
 
@@ -41,13 +49,15 @@ def recurrent_pre_activation(
     )
 
 
-def sample_dale_signs(hidden_size: int, e_fraction: float, rng: np.random.Generator) -> np.ndarray:
-    """Per-neuron Dale sign; hidden indices 0..n_E-1 excitatory, n_E..H-1 inhibitory."""
-    del rng  # order is fixed (E block then I block), not randomized
-    e_fraction = float(np.clip(e_fraction, 0.0, 1.0))
+def make_dale_signs(hidden_size: int, e_fraction: float) -> np.ndarray:
+    """Per-unit sign: +1 for units 0..n_E-1, -1 for the rest. Needs at least one of each."""
     n_exc = int(round(hidden_size * e_fraction))
-    n_exc = min(max(n_exc, 0), hidden_size)
-    signs = np.full(hidden_size, -1.0, dtype=np.float64)
+    if not 0 < n_exc < hidden_size:
+        raise ValueError(
+            f"Dale's law needs both E and I units; got {n_exc} E of {hidden_size} "
+            f"(e_fraction={e_fraction})"
+        )
+    signs = np.full(hidden_size, -1.0)
     signs[:n_exc] = 1.0
     return signs
 
@@ -86,46 +96,44 @@ def permute_hidden_by_dale(
     )
 
 
+def project_dale_weights(
+    weights_input_to_hidden: np.ndarray,
+    weights_hidden_to_hidden: np.ndarray,
+    weights_hidden_to_output: np.ndarray,
+    dale_sign: np.ndarray,
+) -> None:
+    """In-place Euclidean projection onto the Dale constraint set (see module docstring)."""
+    exc = np.asarray(dale_sign) > 0
+    np.maximum(weights_input_to_hidden, 0.0, out=weights_input_to_hidden)
+    weights_hidden_to_hidden[:, exc] = np.maximum(weights_hidden_to_hidden[:, exc], 0.0)
+    weights_hidden_to_hidden[:, ~exc] = np.minimum(weights_hidden_to_hidden[:, ~exc], 0.0)
+    weights_hidden_to_output[:, exc] = np.maximum(weights_hidden_to_output[:, exc], 0.0)
+    weights_hidden_to_output[:, ~exc] = 0.0
+
+
 def init_dale_weights(
     hidden_size: int,
     vocab_size: int,
     dale_sign: np.ndarray,
     *,
     scale: float = 0.01,
-    rng: np.random.Generator | None = None,
+    rng: np.random.Generator,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Init W_xh rows, W_hh/W_ho columns with magnitudes × neuron Dale sign."""
-    rng = rng or np.random.default_rng()
-    row_sign = dale_sign.reshape(-1, 1)
-    col_sign = dale_sign.reshape(1, -1)
-    weights_input_to_hidden = (
-        np.abs(rng.standard_normal((hidden_size, vocab_size))) * scale * row_sign
-    )
+    """Half-normal magnitudes with Dale signs.
+
+    I columns of W_hh are scaled by n_E/n_I so expected recurrent excitation and
+    inhibition onto every unit cancel at initialization (for equal E and I rates).
+    """
+    exc = np.asarray(dale_sign) > 0
+    column_gain = np.where(exc, 1.0, -exc.sum() / (~exc).sum())
+    weights_input_to_hidden = np.abs(rng.standard_normal((hidden_size, vocab_size))) * scale
     weights_hidden_to_hidden = (
-        np.abs(rng.standard_normal((hidden_size, hidden_size))) * scale * col_sign
+        np.abs(rng.standard_normal((hidden_size, hidden_size))) * scale * column_gain
     )
     weights_hidden_to_output = (
-        np.abs(rng.standard_normal((vocab_size, hidden_size))) * scale * col_sign
-    )
-    enforce_dale_weights(
-        weights_input_to_hidden,
-        weights_hidden_to_hidden,
-        weights_hidden_to_output,
-        dale_sign,
+        np.abs(rng.standard_normal((vocab_size, hidden_size))) * scale * exc
     )
     return weights_input_to_hidden, weights_hidden_to_hidden, weights_hidden_to_output
-
-
-def init_dale_outgoing_weights(
-    hidden_size: int,
-    vocab_size: int,
-    dale_sign: np.ndarray,
-    *,
-    scale: float = 0.01,
-    rng: np.random.Generator | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Backward-compatible alias for init_dale_weights."""
-    return init_dale_weights(hidden_size, vocab_size, dale_sign, scale=scale, rng=rng)
 
 
 def reconstruct_init_weights(
@@ -139,10 +147,8 @@ def reconstruct_init_weights(
     """Reproduce min_char_rnn weight initialization for a given RNG seed."""
     init_rng = np.random.default_rng(seed)
     if dale_law:
-        dale_sign = sample_dale_signs(hidden_size, e_fraction, init_rng)
-        dale_init_scale = 0.01 if hidden_size <= 32 else 0.005
         return init_dale_weights(
-            hidden_size, vocab_size, dale_sign, scale=dale_init_scale, rng=init_rng,
+            hidden_size, vocab_size, make_dale_signs(hidden_size, e_fraction), rng=init_rng,
         )
     scale = 0.01
     return (
@@ -152,97 +158,17 @@ def reconstruct_init_weights(
     )
 
 
-def enforce_dale_weights(
-    weights_input_to_hidden: np.ndarray,
-    weights_hidden_to_hidden: np.ndarray,
-    weights_hidden_to_output: np.ndarray,
-    dale_sign: np.ndarray,
-) -> None:
-    """Hard projection (init / diagnostics). Training uses soft Dale in adagrad_step."""
-    row_sign = dale_sign.reshape(-1, 1)
-    col_sign = dale_sign.reshape(1, -1)
-    weights_input_to_hidden[:] = np.abs(weights_input_to_hidden) * row_sign
-    weights_hidden_to_hidden[:] = np.abs(weights_hidden_to_hidden) * col_sign
-    weights_hidden_to_output[:] = np.abs(weights_hidden_to_output) * col_sign
-
-
-def enforce_dale_outgoing(
-    weights_hidden_to_hidden: np.ndarray,
-    weights_hidden_to_output: np.ndarray,
-    dale_sign: np.ndarray,
-) -> None:
-    """Hard projection on recurrent/output columns only."""
-    col_sign = dale_sign.reshape(1, -1)
-    weights_hidden_to_hidden[:] = np.abs(weights_hidden_to_hidden) * col_sign
-    weights_hidden_to_output[:] = np.abs(weights_hidden_to_output) * col_sign
-
-
-def soft_dale_step_scale(
-    weights: np.ndarray,
-    delta: np.ndarray,
-    dale_sign: np.ndarray,
-    *,
-    axis: str = "col",
-    soft_eps: float = DEFAULT_DALE_SOFT_EPS,
-) -> np.ndarray:
-    """Scale Adagrad updates on Dale-constrained rows (W_xh) or columns (W_hh, W_ho)."""
-    if axis == "col":
-        signs = dale_sign.reshape(1, -1)
-    elif axis == "row":
-        signs = dale_sign.reshape(-1, 1)
-    else:
-        raise ValueError(f"dale axis must be 'row' or 'col', got {axis!r}")
-    margin = weights * signs
-    base = np.tanh(margin / soft_eps)
-    opposed = delta * signs < 0
-    step = np.where(
-        opposed,
-        np.tanh(margin / (np.abs(delta) + soft_eps)),
-        1.0,
-    )
-    return base * step
-
-
 def adagrad_step(
-    param: np.ndarray,
-    grad: np.ndarray,
-    mem: np.ndarray,
-    learning_rate: float,
-    *,
-    dale_sign: np.ndarray | None = None,
-    dale_axis: str = "col",
-    soft_eps: float = DEFAULT_DALE_SOFT_EPS,
+    param: np.ndarray, grad: np.ndarray, mem: np.ndarray, learning_rate: float,
 ) -> None:
-    """In-place Adagrad; optional soft Dale on rows (W_xh) or columns (W_hh, W_ho)."""
+    """In-place Adagrad."""
     mem += grad * grad
-    delta = -learning_rate * grad / np.sqrt(mem + 1e-8)
-    if dale_sign is not None:
-        scale = soft_dale_step_scale(
-            param, delta, dale_sign, axis=dale_axis, soft_eps=soft_eps,
-        )
-        param += delta * scale
-    else:
-        param += delta
+    param -= learning_rate * grad / np.sqrt(mem + 1e-8)
 
 
-def sgd_step(
-    param: np.ndarray,
-    grad: np.ndarray,
-    learning_rate: float,
-    *,
-    dale_sign: np.ndarray | None = None,
-    dale_axis: str = "col",
-    soft_eps: float = DEFAULT_DALE_SOFT_EPS,
-) -> None:
-    """In-place vanilla SGD; optional soft Dale on rows or columns."""
-    delta = -learning_rate * grad
-    if dale_sign is not None:
-        scale = soft_dale_step_scale(
-            param, delta, dale_sign, axis=dale_axis, soft_eps=soft_eps,
-        )
-        param += delta * scale
-    else:
-        param += delta
+def sgd_step(param: np.ndarray, grad: np.ndarray, learning_rate: float) -> None:
+    """In-place vanilla SGD."""
+    param -= learning_rate * grad
 
 
 def adam_step(
@@ -256,23 +182,13 @@ def adam_step(
     beta1: float = 0.9,
     beta2: float = 0.999,
     eps: float = 1e-8,
-    dale_sign: np.ndarray | None = None,
-    dale_axis: str = "col",
-    soft_eps: float = DEFAULT_DALE_SOFT_EPS,
 ) -> None:
-    """In-place Adam; optional soft Dale on rows or columns."""
+    """In-place Adam."""
     m[:] = beta1 * m + (1.0 - beta1) * grad
     v[:] = beta2 * v + (1.0 - beta2) * (grad * grad)
     m_hat = m / (1.0 - beta1 ** step_num)
     v_hat = v / (1.0 - beta2 ** step_num)
-    delta = -learning_rate * m_hat / (np.sqrt(v_hat) + eps)
-    if dale_sign is not None:
-        scale = soft_dale_step_scale(
-            param, delta, dale_sign, axis=dale_axis, soft_eps=soft_eps,
-        )
-        param += delta * scale
-    else:
-        param += delta
+    param -= learning_rate * m_hat / (np.sqrt(v_hat) + eps)
 
 
 def dale_violation_fraction(
@@ -281,32 +197,16 @@ def dale_violation_fraction(
     weights_hidden_to_output: np.ndarray,
     dale_sign: np.ndarray,
 ) -> float:
-    """Fraction of Dale-scoped synapses with weight × neuron_sign <= 0."""
-    row_sign = dale_sign.reshape(-1, 1)
-    col_sign = dale_sign.reshape(1, -1)
-    margins = np.concatenate([
-        (weights_input_to_hidden * row_sign).ravel(),
-        (weights_hidden_to_hidden * col_sign).ravel(),
-        (weights_hidden_to_output * col_sign).ravel(),
+    """Fraction of all weights breaking the Dale constraints (0 after projection)."""
+    exc = np.asarray(dale_sign) > 0
+    violations = np.concatenate([
+        (weights_input_to_hidden < 0).ravel(),
+        (weights_hidden_to_hidden[:, exc] < 0).ravel(),
+        (weights_hidden_to_hidden[:, ~exc] > 0).ravel(),
+        (weights_hidden_to_output[:, exc] < 0).ravel(),
+        (weights_hidden_to_output[:, ~exc] != 0).ravel(),
     ])
-    if margins.size == 0:
-        return 0.0
-    return float(np.mean(margins <= 0))
-
-
-def outgoing_dale_violation_fraction(
-    weights_hidden_to_hidden: np.ndarray,
-    weights_hidden_to_output: np.ndarray,
-    dale_sign: np.ndarray,
-) -> float:
-    """Backward-compatible alias (outgoing only)."""
-    col_sign = dale_sign.reshape(1, -1)
-    margins = np.concatenate(
-        [(weights_hidden_to_hidden * col_sign).ravel(), (weights_hidden_to_output * col_sign).ravel()]
-    )
-    if margins.size == 0:
-        return 0.0
-    return float(np.mean(margins <= 0))
+    return float(np.mean(violations))
 
 
 def flatten_outgoing_weights(

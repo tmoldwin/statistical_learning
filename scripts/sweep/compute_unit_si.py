@@ -16,24 +16,25 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts" / "h_sweep")]
+sys.path[:0] = [str(REPO), str(REPO / "scripts" / "paper_figures" / "lib")]
+from rnn.variant import act, EXP  # noqa: E402
 from unit_selectivity import peak_selectivity_index  # noqa: E402
 
 N_STEPS, BURN = 2000, 100
-RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
-GRID = REPO / "experiments" / "dfa_trie_grid_h50"
+RICH = EXP / "sgd_2d_100x100_rich"
+GRID = EXP / "dfa_trie_grid_h50"
 
 
 def unit_si(args):
     Wxh, Whh, bh, words, chars, vid = args
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
+    from probe_utils import build_stream_with_word_meta
     lab, *_ = build_stream_with_word_meta(words, N_STEPS, BURN, seed=100 + vid)
     c2i = {c: k for k, c in enumerate(chars)}
     seq = [c2i[c] for c in lab["char"]][:N_STEPS + BURN]
     H = Whh.shape[0]
     h = np.zeros(H); hs = np.empty((len(seq), H))
     for t, x in enumerate(seq):
-        h = np.tanh(Wxh[:, x] + Whh @ h + bh)
+        h = act(Wxh[:, x] + Whh @ h + bh)
         hs[t] = h
     hs = hs[BURN:]
     pref = [str(p) for p in lab["prefix"][BURN:N_STEPS + BURN]]
@@ -56,7 +57,7 @@ def unit_si(args):
 
 
 def jobs_rich():
-    ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
+    ph = json.loads((EXP / "sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     vocab = {v["vid"]: v for v in ph["vocabs"]}
     for bi in range(4):
         bj, wf = RICH / f"bucket_{bi}.json", RICH / f"weights_bucket_{bi}.npz"

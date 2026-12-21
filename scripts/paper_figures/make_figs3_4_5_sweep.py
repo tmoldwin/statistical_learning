@@ -22,10 +22,11 @@ from matplotlib.lines import Line2D
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO / "scripts" / "sweep"), str(REPO)]
+from rnn.variant import act, EXP, FIGS, RATE_LABEL, rate_kw, DALE  # noqa: E402
 from fig_overlap_check import report_overlaps  # noqa: E402
 
-RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
-FIG_DIR = REPO / "paper" / "figures"
+RICH = EXP / "sgd_2d_100x100_rich"
+FIG_DIR = FIGS
 OUT3 = FIG_DIR / "fig3_capacity_scaling.jpg"            # Fig 3: learning time, dimensionality, distance, centroids
 OUT4 = FIG_DIR / "fig4_lookback_vs_prefix.jpg"          # Fig 4: lookback, forgetting, prefix, PC depth
 OUT5 = FIG_DIR / "figA2_training_dynamics.jpg"          # Fig A2: over-training A-H + universal training sequence I
@@ -61,7 +62,7 @@ def load() -> dict:
                         sn_[k] = v
                     r["final"][k] = c[src][-1]
         runs += rr
-    ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
+    ph = json.loads((EXP / "sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     op = RICH / "oracles.json"
     steps = sorted({r.get("partial_step", 25000) for r in runs})
     n_all = len(runs)
@@ -304,7 +305,7 @@ def hidden_raster(d, vid, H, rep=0, n_t=120):
         seq = [c2i[c] for c in lab["char"]]
         h = np.zeros(H); hs = []
         for t, x in enumerate(seq[:BURN + n_t]):
-            h = np.tanh(Wxh[:, x] + Whh @ h + bh)
+            h = act(Wxh[:, x] + Whh @ h + bh)
             if t >= BURN:
                 hs.append(h.copy())
         X = np.array(hs).T                               # H x T
@@ -429,7 +430,7 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
         if X is None:
             ax.text(0.5, 0.5, "not run yet", transform=ax.transAxes, ha="center", color="#999"); ax.axis("off")
             continue
-        im_g = ax.imshow(X, aspect="auto", cmap="RdBu_r", vmin=-1.0, vmax=1.0, interpolation="nearest")
+        im_g = ax.imshow(X, aspect="auto", interpolation="nearest", **rate_kw(X))
         ax.set_xticks([]); ax.set_yticks([])
         for sp in ax.spines.values():
             sp.set_visible(False)
@@ -442,8 +443,12 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
                     fontweight="bold")
     if im_g is not None:
         cb_g = sf[2].colorbar(im_g, ax=a3, location="bottom", fraction=0.055, pad=0.14, aspect=46, shrink=0.45)
-        cb_g.set_ticks([-1, 0, 1])
-        cb_g.set_label("hidden activation (tanh)", fontsize=10.5)
+        if DALE:
+            cb_g.set_ticks([im_g.norm.vmin, im_g.norm.vmax]); cb_g.set_ticklabels(["0", "99th pct. of panel"])
+            cb_g.set_label(RATE_LABEL, fontsize=10.5)
+        else:
+            cb_g.set_ticks([-1, 0, 1])
+            cb_g.set_label("hidden activation (tanh)", fontsize=10.5)
         cb_g.ax.tick_params(labelsize=9.5)
 
     if d.get("live_note"):

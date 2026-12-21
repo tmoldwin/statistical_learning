@@ -15,11 +15,12 @@ from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib")]
+from rnn.variant import DALE, FIGS, RATE_LABEL, rate_kw  # noqa: E402
 
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from generate_fig1_fig2_unified import SRC_FIG1, render_top_row_fig1  # noqa: E402
 
-OUT_FIG1_NEURIPS = REPO / "paper" / "figures" / "fig1_setup.jpg"
+OUT_FIG1_NEURIPS = FIGS / "fig1_setup.jpg"
 
 
 def render_panel_d(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Image.Image:
@@ -38,14 +39,15 @@ def render_panel_d(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Im
 
     ax1.set_title("Sequential stream activations and next-character predictions (trained RNN)",
                   fontsize=14.0, fontweight="bold", pad=8)
-    im1 = ax1.imshow(hs_seq[:, u_order_seq].T, aspect="auto", cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest")
+    im1 = ax1.imshow(hs_seq[:, u_order_seq].T, aspect="auto", interpolation="nearest", **rate_kw(hs_seq))
     ax1.set_ylabel("hidden units", fontsize=13.0)
     ax1.set_xticks([])
     ax1.set_yticks([0, 24, 49])
     ax1.tick_params(axis="y", labelsize=11.5)
     cb1 = fig.colorbar(im1, cax=fig.add_axes([0.922, 0.508, 0.014, 0.378]))
-    cb1.set_label("tanh", fontsize=11.5)
-    cb1.set_ticks([-1, 0, 1])
+    cb1.set_label(RATE_LABEL, fontsize=11.5)
+    if not DALE:
+        cb1.set_ticks([-1, 0, 1])
     cb1.ax.tick_params(labelsize=10.5)
 
     im2 = ax2.imshow(probs_seq.T, aspect="auto", cmap="viridis", vmin=0, vmax=1, interpolation="nearest")
@@ -69,6 +71,23 @@ def render_panel_d(D: dict, width_px: int, height_px: int, dpi: int = 200) -> Im
     plt.close(fig)
     buf.seek(0)
     return Image.open(buf).convert("RGB")
+
+
+def dale_panels_bc(src: Image.Image, npz) -> Image.Image:
+    """Panels B-C for the Dale network: new learning curve (C) and update equation (B)."""
+    out = src.copy()
+    c3 = Image.open(g23.g3.build_fig1c(npz)).convert("RGB").resize(src.size, Image.Resampling.LANCZOS)
+    x0, y0 = round(1150 * src.width / 1980), 850
+    out.paste(c3.crop((x0, y0, src.width, src.height)), (x0, y0))
+    w, h, dpi = 1040, 74, 200
+    fig = plt.figure(figsize=(w / dpi, h / dpi), dpi=dpi, facecolor="white")
+    fig.text(0.5, 0.74, r"$h_t = \mathrm{ReLU}(W_{xh}x_t + W_{hh}h_{t-1} + b_h)$ · predict next char · cross-entropy loss",
+             fontsize=7.6, ha="center", va="center", color="#222")
+    fig.text(0.5, 0.22, r"Dale's law: $W_{xh} \geq 0$ · $W_{hh}$ columns 80% E (+), 20% I (−) · $W_{yh} \geq 0$ from E only",
+             fontsize=7.0, ha="center", va="center", color="#8A4B00")
+    buf = io.BytesIO(); fig.savefig(buf, format="png", dpi=dpi, facecolor="white"); plt.close(fig); buf.seek(0)
+    out.paste(Image.open(buf).convert("RGB"), (70, 1397))
+    return out
 
 
 def _extract_panel_d_from_existing(path: Path, width_px: int) -> Image.Image:
@@ -103,6 +122,8 @@ def main() -> None:
     D = g23.compute_shared_data() if has_model else None
 
     src_bc = Image.open(SRC_FIG1).convert("RGB")
+    if DALE:
+        src_bc = dale_panels_bc(src_bc, D["npz"])
     W = src_bc.width
     panel_bc = src_bc.crop((0, 856, W, min(1815, src_bc.height)))
 

@@ -22,11 +22,12 @@ from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
+from rnn.variant import act, FIGS  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from trie_oracle import sample_labels, empirical_oracle_cc  # noqa: E402
 
-OUT_FIG3 = REPO / "paper" / "figures" / "demo" / "fig03_pca_and_decoding_c3_v6.jpg"
+OUT_FIG3 = FIGS / "demo" / "fig03_pca_and_decoding_c3_v6.jpg"
 COL_DFA = "#0072B2"
 COL_TRIE = "#332288"
 
@@ -44,7 +45,7 @@ def closed_loop_rollout_words(npz, n_steps: int = 160, burn: int = 80, seed: int
     idx = int(rng.integers(0, V))
     hs, out_ch = [], []
     for t in range(n_steps + burn):
-        h = np.tanh(Wxh[:, idx] + Whh @ h + bh)
+        h = act(Wxh[:, idx] + Whh @ h + bh)
         logits = Why @ h + by
         logits -= logits.max()
         p = np.exp(logits); p /= p.sum()

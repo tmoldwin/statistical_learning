@@ -6,9 +6,10 @@ import runpy
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-OUT_ROOT = REPO / "experiments" / "dfa_vs_trie_cross_sgd_ns"
+REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent)]
+from rnn.variant import DALE, EXP  # noqa: E402
+OUT_ROOT = EXP / "dfa_vs_trie_cross_sgd_ns"
 
 from experiment import TASKS  # noqa: E402
 from task import REGIMES, generate_sequence  # noqa: E402
@@ -46,6 +47,7 @@ def main() -> None:
         "--exp", task,
         "--seed", str(a.seed),
         "--save-snapshots",
+        *(["--dale"] if DALE else []),
     ]
     runpy.run_path(str(REPO / "rnn" / "min_char_rnn.py"), run_name="__main__")
 

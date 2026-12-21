@@ -18,10 +18,11 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO)]
+from rnn.variant import EXP, FIGS  # noqa: E402
 from fig_overlap_check import report_overlaps  # noqa: E402
 
-IN_JSON = REPO / "experiments" / "dfa_trie_grid_h50" / "summary.json"
-OUT_FIG = REPO / "paper" / "figures" / "figA1_dfa_trie_grid.jpg"
+IN_JSON = EXP / "dfa_trie_grid_h50" / "summary.json"
+OUT_FIG = FIGS / "figA1_dfa_trie_grid.jpg"
 
 RC = {"font.family": "DejaVu Sans", "font.size": 11.0, "axes.spines.top": False, "axes.spines.right": False}
 

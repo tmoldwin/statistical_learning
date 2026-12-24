@@ -23,7 +23,7 @@ experiments/<name>/
         model.pt
         plots/
             ...
-    rnn_dale/                 # optional Dale's-law RNN (ReLU + signed outgoing weights)
+    rnn_dale/                 # optional Dale's-law RNN (ReLU, excitatory input, E-only readout)
         model.npz
         plots/
             ...

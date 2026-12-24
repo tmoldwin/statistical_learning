@@ -39,11 +39,11 @@ from sklearn.exceptions import ConvergenceWarning
 
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep")]
+REPO = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "paper_figures" / "lib")]
 
 from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
-from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta  # noqa: E402
+from probe_utils import build_stream_with_word_meta  # noqa: E402
 from probe_utils import BURN, cv_cc_logreg, geometry  # noqa: E402  (torch-free; torch imported lazily in main)
 
 OUT_ROOT = REPO / "experiments" / "dfa_trie_grid_h50"

@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep")]
+sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "paper_figures" / "lib")]
 
 # NOTE: torch is imported lazily so that spawned probe workers (which re-import this module)
 # never load CUDA DLLs -- loading them in 20+ workers exhausts the Windows commit limit.

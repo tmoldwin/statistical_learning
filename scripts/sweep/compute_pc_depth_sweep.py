@@ -32,12 +32,13 @@ sys.path[:0] = [
     str(REPO / "scripts" / "paper_figures"),
     str(REPO / "scripts" / "paper_figures" / "lib"),
 ]
+from rnn.variant import act, EXP, FIGS  # noqa: E402
 from probe_utils import BURN, N_PROBE, build_stream_with_word_meta, cv_cc_logreg  # noqa: E402
 from make_figs3_4_5_sweep import EDGES, binned, ratio_axis  # noqa: E402
 
-RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
+RICH = EXP / "sgd_2d_100x100_rich"
 CACHE = RICH / "pc_depth_sweep.json"
-OUT = REPO / "paper" / "figures" / "compare" / "fig_pc_depth_panel_g_preview.jpg"
+OUT = FIGS / "compare" / "fig_pc_depth_panel_g_preview.jpg"
 FRAC = 0.80
 MIN_GAIN = 0.10
 
@@ -85,7 +86,7 @@ def eval_job(job):
     h = np.zeros(H)
     X = np.empty((L - BURN, H), dtype=np.float64)
     for t in range(L):
-        h = np.tanh(Wxh[:, seq[t]] + Whh @ h + bh)
+        h = act(Wxh[:, seq[t]] + Whh @ h + bh)
         if t >= BURN:
             X[t - BURN] = h
     Xc = X - X.mean(0, keepdims=True)
@@ -117,7 +118,7 @@ def compute():
         print("Using cached", CACHE)
         return json.loads(CACHE.read_text(encoding="utf-8"))
     t0 = time.perf_counter()
-    ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
+    ph = json.loads((EXP / "sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     orc = json.loads((RICH / "oracles.json").read_text(encoding="utf-8"))
     dfa_keep = set(ph["dfa_targets"][::2])
     h_keep = set(ph["h_values"][::2])

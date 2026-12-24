@@ -23,16 +23,17 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts" / "h_sweep")]
+sys.path[:0] = [str(REPO), str(REPO / "scripts" / "paper_figures" / "lib")]
+from rnn.variant import act, EXP  # noqa: E402
 from probe_utils import BURN  # noqa: E402
 
-RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
+RICH = EXP / "sgd_2d_100x100_rich"
 OUT = RICH / "rms_dist.json"
 N_SUB = 600
 
 
 def stream(v):
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
+    from probe_utils import build_stream_with_word_meta
     lab, *_ = build_stream_with_word_meta(v["words"], 2000, BURN, seed=100 + v["vid"])
     c2i = {c: k for k, c in enumerate(v["chars"])}
     seq = np.array([c2i[c] for c in lab["char"][:BURN + N_SUB]])
@@ -58,7 +59,7 @@ def rms_dist_stats(X: np.ndarray, yd: np.ndarray, yt: np.ndarray):
 
 def main():
     t0 = time.perf_counter()
-    ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
+    ph = json.loads((EXP / "sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     vocab = {v["vid"]: v for v in ph["vocabs"]}
     streams = {vid: stream(v) for vid, v in vocab.items()}
     out = {}
@@ -77,7 +78,7 @@ def main():
             Xs = []
             bidx = np.arange(B)
             for t in range(seq.shape[1]):
-                h = np.tanh(Wxh[bidx, :, seq[:, t]] + np.einsum("bij,bj->bi", Whh, h) + bh)
+                h = act(Wxh[bidx, :, seq[:, t]] + np.einsum("bij,bj->bi", Whh, h) + bh)
                 if t >= BURN:
                     Xs.append(h)
             X = np.stack(Xs, 1)

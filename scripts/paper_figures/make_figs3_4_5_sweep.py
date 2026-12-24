@@ -22,10 +22,11 @@ from matplotlib.lines import Line2D
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).resolve().parent / "lib"), str(REPO / "scripts" / "sweep"), str(REPO)]
+from rnn.variant import act, EXP, FIGS, RATE_LABEL, rate_kw, DALE, RELU  # noqa: E402
 from fig_overlap_check import report_overlaps  # noqa: E402
 
-RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
-FIG_DIR = REPO / "paper" / "figures"
+RICH = EXP / "sgd_2d_100x100_rich"
+FIG_DIR = FIGS
 OUT3 = FIG_DIR / "fig3_capacity_scaling.jpg"            # Fig 3: learning time, dimensionality, distance, centroids
 OUT4 = FIG_DIR / "fig4_lookback_vs_prefix.jpg"          # Fig 4: lookback, forgetting, prefix, PC depth
 OUT5 = FIG_DIR / "figA2_training_dynamics.jpg"          # Fig A2: over-training A-H + universal training sequence I
@@ -61,7 +62,7 @@ def load() -> dict:
                         sn_[k] = v
                     r["final"][k] = c[src][-1]
         runs += rr
-    ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
+    ph = json.loads((EXP / "sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     op = RICH / "oracles.json"
     steps = sorted({r.get("partial_step", 25000) for r in runs})
     n_all = len(runs)
@@ -304,7 +305,7 @@ def hidden_raster(d, vid, H, rep=0, n_t=120):
         seq = [c2i[c] for c in lab["char"]]
         h = np.zeros(H); hs = []
         for t, x in enumerate(seq[:BURN + n_t]):
-            h = np.tanh(Wxh[:, x] + Whh @ h + bh)
+            h = act(Wxh[:, x] + Whh @ h + bh)
             if t >= BURN:
                 hs.append(h.copy())
         X = np.array(hs).T                               # H x T
@@ -364,8 +365,13 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
     ax.set_title("Dimensionality (d90)", fontsize=11.8, fontweight="bold"); label(ax, "B", x=-0.2)
     heat_inset(fig, ax, d, make_grid(d, lambda r: F(r, "d90")), "cividis", [0.14, 0.62, 0.28, 0.28], cbar_label="d90")
     ax = a1[2]; h_curves(ax, A, uc, fig=fig, cbar=True); ax.set_ylabel("single-unit SI, trained − untrained")
-    ax.set_ylim(-0.1, 0.1); ax.axhline(0, color="#777", lw=1)
-    ax.set_title("No selectivity gained", fontsize=11.8, fontweight="bold"); label(ax, "C", x=-0.2)
+    if RELU:
+        ax.axhline(0, color="#777", lw=1)
+        ax.set_title("Selectivity gained in training", fontsize=11.8, fontweight="bold")
+    else:
+        ax.set_ylim(-0.1, 0.1); ax.axhline(0, color="#777", lw=1)
+        ax.set_title("No selectivity gained", fontsize=11.8, fontweight="bold")
+    label(ax, "C", x=-0.2)
     a1[0].text(0.02, 0.98, "red dashed: DFA = H", transform=a1[0].transAxes, ha="left", va="top", fontsize=11.0, fontweight="bold", color=DIAG)
 
     ax = a3r[1]
@@ -395,7 +401,9 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
 
     ax = a1[3]; h_curves(ax, A, diff_f, fig=fig, cbar=False)
     ax.axhline(0.0, color="#666666", ls=":", lw=1.0, alpha=0.8)
-    ax.set_ylim(-0.08, 1.42); ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
+    if not RELU:
+        ax.set_ylim(-0.08, 1.42)
+    ax.set_ylabel(r"$d_{\mathrm{between}} - d_{\mathrm{within}}$  (per-unit RMS)")
     ax.set_title("Between − within distance", fontsize=11.8, fontweight="bold"); label(ax, "D", x=-0.2)
 
     tkp = RICH / "topk_dfa.json"
@@ -429,7 +437,7 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
         if X is None:
             ax.text(0.5, 0.5, "not run yet", transform=ax.transAxes, ha="center", color="#999"); ax.axis("off")
             continue
-        im_g = ax.imshow(X, aspect="auto", cmap="RdBu_r", vmin=-1.0, vmax=1.0, interpolation="nearest")
+        im_g = ax.imshow(X, aspect="auto", interpolation="nearest", **rate_kw(X))
         ax.set_xticks([]); ax.set_yticks([])
         for sp in ax.spines.values():
             sp.set_visible(False)
@@ -442,8 +450,12 @@ def fig3_capacity(d, raster_h=48, raster_dfa=(8, 48, 96)):
                     fontweight="bold")
     if im_g is not None:
         cb_g = sf[2].colorbar(im_g, ax=a3, location="bottom", fraction=0.055, pad=0.14, aspect=46, shrink=0.45)
-        cb_g.set_ticks([-1, 0, 1])
-        cb_g.set_label("hidden activation (tanh)", fontsize=10.5)
+        if RELU:
+            cb_g.set_ticks([im_g.norm.vmin, im_g.norm.vmax]); cb_g.set_ticklabels(["0", "99th pct. of panel"])
+            cb_g.set_label(RATE_LABEL, fontsize=10.5)
+        else:
+            cb_g.set_ticks([-1, 0, 1])
+            cb_g.set_label("hidden activation (tanh)", fontsize=10.5)
         cb_g.ax.tick_params(labelsize=9.5)
 
     if d.get("live_note"):
@@ -610,6 +622,8 @@ def fig5_training(d):
 # ------------------------------------------------------------------ Fig 4: tries and lookback
 
 def fig4_lookback(d, dfa_row=48, h_tight=16, h_ample=100):
+    if RELU and not DALE:
+        dfa_row, h_tight, h_ample = 36, 16, 100
     A = arrays(d)
     runs, s_ = A["runs"], A["solved"]
     orc = d.get("oracles") or {}
@@ -622,12 +636,43 @@ def fig4_lookback(d, dfa_row=48, h_tight=16, h_ample=100):
     bold = dict(fontsize=11.5, fontweight="bold", pad=8)
 
     ax = r0[0]
-    for k in (1, 2, 3, 4):
-        y = np.array([peak_minus_final(r, f"k{k}") for r in runs])
-        x, m, se = binned(A["ratio"][s_], y[s_], EDGES)
-        ax.errorbar(x, m, se, fmt="-o", color=K_COLS[k], ms=4, lw=2, capsize=2, label=f"{k} back")
-    ratio_axis(ax); ax.set_ylabel("post-peak decay (peak − final)"); ax.set_title("Forgetting of earlier letters", **bold)
+    # C: 2x2 sub-grid (1..4 back) via inset_axes inside Panel C, comparing peak (dashed) vs final (solid)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_xticks([]); ax.set_yticks([])
+    ax.set_title("Peak vs. final k-back decoding", **bold)
+    ax.set_xlabel("capacity load  DFA / H", labelpad=14)
+    ax.set_ylabel("decoding (chance-corr.)", labelpad=18)
     label(ax, "C", x=-0.2)
+    rects_c = [
+        [0.02, 0.54, 0.45, 0.43], [0.53, 0.54, 0.45, 0.43],
+        [0.02, 0.03, 0.45, 0.43], [0.53, 0.03, 0.45, 0.43],
+    ]
+    for idx_k, k in enumerate((1, 2, 3, 4)):
+        axc = ax.inset_axes(rects_c[idx_k])
+        yp = np.array([max((s.get(f"k{k}", np.nan) for s in r.get("snaps", [])), default=np.nan) for r in runs], float)
+        yf = np.array([F(r, f"k{k}") for r in runs], float)
+        xp, mp, _ = binned(A["ratio"][s_], yp[s_], EDGES)
+        xf, mf, _ = binned(A["ratio"][s_], yf[s_], EDGES)
+        axc.plot(xp, mp, "--", color=K_COLS[k], lw=1.7, label="peak")
+        axc.plot(xf, mf, "-",  color=K_COLS[k], lw=2.0, label="final")
+        axc.fill_between(xp, mf, mp, color=K_COLS[k], alpha=0.22, lw=0)
+        if orc:
+            o = np.array([orc[str(r["vid"])][f"k{k}"] for r in runs], float)
+            xo, mo, _ = binned(A["ratio"][s_], o[s_], EDGES)
+            axc.plot(xo, mo, ":", color="#666666", lw=1.1)
+        axc.axvline(1.0, color=DIAG, ls="--", lw=0.9, alpha=0.75)
+        axc.set_xscale("log")
+        axc.set_xlim(0.07, 6.0); axc.set_ylim(0.0, 1.05)
+        axc.set_xticks([0.2, 1, 5])
+        axc.set_xticklabels(["0.2", "1", "5"] if idx_k >= 2 else [], fontsize=7.8)
+        axc.set_yticks([0.0, 0.5, 1.0])
+        axc.set_yticklabels(["0", ".5", "1"] if idx_k % 2 == 0 else [], fontsize=7.8)
+        axc.grid(True, alpha=0.20)
+        axc.text(0.06, 0.10, f"{k} back", transform=axc.transAxes, fontsize=8.2,
+                 fontweight="bold", color=K_COLS[k], va="bottom", ha="left")
+        if idx_k == 0:
+            axc.legend(frameon=False, loc="lower right", fontsize=7.2, handlelength=1.4, borderpad=0.1)
 
     ax = r0[1]
     for k in (1, 2, 3, 4):
@@ -686,10 +731,11 @@ def fig4_lookback(d, dfa_row=48, h_tight=16, h_ample=100):
         ("k1_out", "#CB181D", "^", "prev 1-back"),
         ("k2_out", "#FB6A4A", "^", "prev 2-back"),
     ]
-    for ax_p, H_key, ttl_p, lb_p, k_cut, x_brk, x_full, xticks_k in [
+    gh_specs = [
         (G_[2, 0], "16",  "Top-k PCs: tight (H = 16)",  "G", 14, 15.3, 16.6, [1, 4, 8, 12, 14]),
         (G_[2, 1], "100", "Top-k PCs: ample (H = 100)", "H", 36, 39.2, 42.5, [1, 8, 16, 24, 36]),
-    ]:
+    ]
+    for ax_p, H_key, ttl_p, lb_p, k_cut, x_brk, x_full, xticks_k in gh_specs:
         entry = hp_data.get(H_key)
         if entry:
             ks_arr = np.array(entry["ks"], float)
@@ -776,13 +822,19 @@ def fig4_lookback(d, dfa_row=48, h_tight=16, h_ample=100):
     traj_panel(r1[0], h_tight, "A")
     traj_panel(r1[1], h_ample, "B")
     h1, l1 = r1[0].get_legend_handles_labels()
+    if not h1:
+        h1, l1 = r1[1].get_legend_handles_labels()
     h1 = h1 + [Line2D([0], [0], color="#E07B00", ls=":", lw=2), Line2D([0], [0], color="#777", ls="--", lw=1.2)]
     l1 = l1 + ["val CE (right axis, inv.)", "DFA-only oracle (same colour)"]
     # 5 columns x 2 rows (column-major fill): row 1 = [minimal DFA, prefix, word acc, val CE, oracle], row 2 = [1, 2, 3, 4 back]
     # h1 indices: 0=DFA, 1=trie, 2=1b, 3=2b, 4=3b, 5=4b, 6=word_acc, 7=val_CE, 8=oracle
-    order = [0, 2, 1, 3, 6, 4, 7, 5, 8]
-    sf[0].legend([h1[i] for i in order], [l1[i] for i in order], loc="outside upper center",
-                 ncol=5, frameon=False, fontsize=9.3, handlelength=1.6, columnspacing=1.1, borderaxespad=0.25)
+    if len(h1) == 9:
+        order = [0, 2, 1, 3, 6, 4, 7, 5, 8]
+        sf[0].legend([h1[i] for i in order], [l1[i] for i in order], loc="outside upper center",
+                     ncol=5, frameon=False, fontsize=9.3, handlelength=1.6, columnspacing=1.1, borderaxespad=0.25)
+    else:
+        sf[0].legend(h1, l1, loc="outside upper center",
+                     ncol=5, frameon=False, fontsize=9.3, handlelength=1.6, columnspacing=1.1, borderaxespad=0.25)
 
     if d.get("live_note"):
         fig.text(0.995, -0.004, d["live_note"], ha="right", va="top", fontsize=8, color="#C00")

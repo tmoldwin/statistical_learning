@@ -38,12 +38,11 @@ warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 REPO = Path(__file__).resolve().parents[2]
 SCRATCH = Path(r"C:\Users\tmold\.gemini\antigravity\brain\6800929b-6999-424e-8006-02762d1a31e7\scratch\mixed50")
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep"), str(SCRATCH)]
+sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "paper_figures" / "lib"), str(SCRATCH)]
 
-import vocab_mixed_dfa as vmd  # noqa: E402
 from task import generate_sequence  # noqa: E402
 from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
-from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta  # noqa: E402
+from probe_utils import build_stream_with_word_meta  # noqa: E402
 
 OUT_ROOT = REPO / "experiments" / "sgd_2d_dfa_h_linear"
 OUT_JSON = OUT_ROOT / "dfa_h_linear_2d.json"
@@ -213,6 +212,7 @@ def compute_word_accuracy(gen_str: str, words: list[str]) -> float:
 
 def build_vocab_bank() -> list[dict]:
     """Deterministically build 2 distinct multi-word real-English vocabs per DFA 6..52."""
+    import vocab_mixed_dfa as vmd  # only needed for this (unused by the paper) English bank
     bank = sorted(set(w for p in vmd.run_plan() for w in p["words"]))
     found: dict[int, list[list[str]]] = {d: [] for d in DFA_TARGETS}
     seen: set[tuple[str, ...]] = set()

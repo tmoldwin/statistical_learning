@@ -22,10 +22,11 @@ from scipy.cluster.hierarchy import leaves_list, linkage
 from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[3]
-DATA_DIR = REPO / "experiments" / "seven_word_c3_demo_ns"
-FIG_DEMO = REPO / "paper" / "figures" / "demo"
-FIG_MAIN = REPO / "paper" / "figures" / "main"
 sys.path.insert(0, str(REPO))
+from rnn.variant import act, EXP, FIGS  # noqa: E402
+DATA_DIR = EXP / "seven_word_c3_demo_ns"
+FIG_DEMO = FIGS / "demo"
+FIG_MAIN = FIGS / "main"
 
 from vocab_diagrams import build_minimized_vocabulary_automaton
 sys.path.insert(0, str(REPO / "scripts"))
@@ -50,8 +51,11 @@ DFA_PALETTE = [
 
 
 def load_seed1():
-    npz = np.load(DATA_DIR / "model_seed1.npz", allow_pickle=True)
-    summary = json.loads((DATA_DIR / "analysis_summary.json").read_text(encoding="utf-8"))
+    import os
+    seed = int(os.environ.get("DEMO_SEED", "1"))
+    npz = np.load(DATA_DIR / f"model_seed{seed}.npz", allow_pickle=True)
+    sp = DATA_DIR / "analysis_summary.json"               # only used by archived decoding panels
+    summary = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
     return npz, summary
 
 
@@ -77,7 +81,7 @@ def forward_stream(npz, seq_words: list[str], burn_words: int = 12):
         L = len(w)
         for i, ch in enumerate(w):
             st = dfa.dfa.transition(st, ch)
-            h = np.tanh(Wxh[:, c2i[ch]] + Whh @ h + bh)
+            h = act(Wxh[:, c2i[ch]] + Whh @ h + bh)
             logits = Why @ h + by
             logits -= logits.max()
             p = np.exp(logits)
@@ -159,7 +163,11 @@ def place_flier_labels(anchors: np.ndarray, texts: list[str], char_w=0.032, box_
 
 
 def build_fig1c(npz):
+    """Render Fig 1C from npz onto the demo base image; returns the saved path."""
     src = FIG_DEMO / "fig01_dfa_rnn_learning.jpg"
+    if not src.exists():
+        src = REPO / "paper" / "figures" / "archive" / "demo" / src.name
+    FIG_DEMO.mkdir(parents=True, exist_ok=True)
     out = FIG_DEMO / "fig01_dfa_rnn_learning_c3.jpg"
     base = Image.open(src).convert("RGB")
     W, H_img = base.size
@@ -258,6 +266,7 @@ def build_fig1c(npz):
     res.paste(panel_img, (x0, y0))
     res.save(out, quality=95)
     print(f"Saved {out}", flush=True)
+    return out
 
 
 def build_fig2(npz):

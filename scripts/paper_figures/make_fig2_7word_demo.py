@@ -26,6 +26,7 @@ from sklearn.decomposition import PCA
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO), str(Path(__file__).resolve().parent / "lib")]
+from rnn.variant import FIGS, RATE_LABEL, RELU, rate_kw  # noqa: E402
 
 import generate_fig2_fig3_clean as g23  # noqa: E402
 from generate_fig3_v6_with_trajs import (  # noqa: E402
@@ -34,7 +35,7 @@ from generate_fig3_v6_with_trajs import (  # noqa: E402
 )
 from trie_oracle import empirical_oracle_cc, sample_labels  # noqa: E402
 
-OUT_FIG = REPO / "paper" / "figures" / "fig2_7word_demo.jpg"
+OUT_FIG = FIGS / "fig2_7word_demo.jpg"
 
 
 def repel_from_markers(lbl, anchors, texts, char_w=0.052, box_h=0.135, margin=0.040, n_iter=450):
@@ -107,7 +108,7 @@ def main() -> None:
         ax.spines["top"].set_visible(True)
         ax.spines["right"].set_visible(True)
 
-    imA1 = axA1.imshow(cond_h[p_order][:, u_order].T, aspect="auto", cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest")
+    imA1 = axA1.imshow(cond_h[p_order][:, u_order].T, aspect="auto", interpolation="nearest", **rate_kw(cond_h))
     axA1.set_title("Prefix activations & predictions", fontsize=11.2, fontweight="bold", pad=7)
     axA1.set_ylabel("hidden units", fontsize=10.2)
     axA1.set_xticks([])
@@ -127,8 +128,9 @@ def main() -> None:
     posA1 = axA1.get_position()
     posA2 = axA2.get_position()
     cbA1 = fig.colorbar(imA1, cax=fig.add_axes([posA1.x1 + 0.008, posA1.y0, 0.013, posA1.height]))
-    cbA1.set_label("tanh", fontsize=9.2)
-    cbA1.set_ticks([-1, 0, 1])
+    cbA1.set_label(RATE_LABEL, fontsize=9.2)
+    if not RELU:
+        cbA1.set_ticks([-1, 0, 1])
     cbA1.ax.tick_params(labelsize=8.5)
 
     cbA2 = fig.colorbar(imA2, cax=fig.add_axes([posA2.x1 + 0.008, posA2.y0, 0.013, posA2.height]))

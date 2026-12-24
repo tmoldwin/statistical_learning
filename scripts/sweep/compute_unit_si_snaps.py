@@ -13,15 +13,16 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts" / "h_sweep")]
+sys.path[:0] = [str(REPO), str(REPO / "scripts" / "paper_figures" / "lib")]
+from rnn.variant import act, EXP  # noqa: E402
 
 N_STEPS, BURN = 2000, 100
-RICH = REPO / "experiments" / "sgd_2d_100x100_rich"
+RICH = EXP / "sgd_2d_100x100_rich"
 CHUNK = 96
 
 
 def stream(v):
-    from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta
+    from probe_utils import build_stream_with_word_meta
     lab, *_ = build_stream_with_word_meta(v["words"], N_STEPS, BURN, seed=100 + v["vid"])
     c2i = {c: k for k, c in enumerate(v["chars"])}
     seq = np.array([c2i[c] for c in lab["char"]][:N_STEPS + BURN])
@@ -50,7 +51,7 @@ def si_mean(M, min_range=0.25):
 
 
 def main():
-    ph = json.loads((REPO / "experiments/sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
+    ph = json.loads((EXP / "sgd_2d_100x100_4rep/dfa_h_100x100_4rep.json").read_text(encoding="utf-8"))
     vocab = {v["vid"]: v for v in ph["vocabs"]}
     S = {vid: stream(v) for vid, v in vocab.items()}
     out, raw = {}, {}
@@ -68,7 +69,7 @@ def main():
                 bh = bh_all[idx].astype(np.float32)
                 h = np.zeros(bh.shape, np.float32); Xs = []; b_ = np.arange(len(idx))
                 for t in range(seq.shape[1]):
-                    h = np.tanh(Wxh[b_, :, seq[:, t]] + np.einsum("bij,bj->bi", Whh, h) + bh)
+                    h = act(Wxh[b_, :, seq[:, t]] + np.einsum("bij,bj->bi", Whh, h) + bh)
                     if t >= BURN:
                         Xs.append(h)
                 X = np.stack(Xs, 1)

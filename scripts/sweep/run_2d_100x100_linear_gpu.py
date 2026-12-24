@@ -37,10 +37,10 @@ from sklearn.exceptions import ConvergenceWarning
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "h_sweep")]
+sys.path[:0] = [str(REPO), str(REPO / "scripts"), str(REPO / "scripts" / "paper_figures" / "lib")]
 
 from vocab_diagrams import build_minimized_vocabulary_automaton  # noqa: E402
-from scripts.h_sweep.analyze_memory_bumps import build_stream_with_word_meta  # noqa: E402
+from probe_utils import build_stream_with_word_meta  # noqa: E402
 from run_2d_dfa_h_linear_gpu import (  # noqa: E402
     BURN,
     LR,
